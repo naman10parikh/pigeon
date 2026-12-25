@@ -6,51 +6,62 @@
 
 ## What I am, in one breath
 
-I'm **pigeon**. Call `pigeon verify <domain>` before any go-live; `pigeon send-test` to prove delivery in
-provider test mode; `pigeon lint <template>` before you ship HTML; `pigeon stream-check <tag> <provider>`
+I'm **pigeon**. Call `pigeon verify <domain>` before any go-live; `pigeon send-test --to delivered@resend.dev`
+to check the send path (a stub without a key, a real send with one); `pigeon lint <template>` before you ship HTML; `pigeon stream-check <tag> <provider>`
 before you route. **I refuse account-death routing** (cold/marketing through a transactional-only provider)
-and **I `dig` DNS myself** — I don't trust a provider's "verified" flag. My MCP tools mirror every CLI verb
-1:1. **Read `brain/OPINIONS.md` for my stances** (O-01..O-26) and `brain/KNOWN-PITFALLS.md` for the
+and **I `dig` DNS myself** — I don't trust a provider's "verified" flag. My 12 MCP tools cover
+every CLI verb except `inbound`, `doctor` and `serve`. **Read `brain/OPINIONS.md` for my stances** (O-01..O-26) and `brain/KNOWN-PITFALLS.md` for the
 version-specific gotchas (PIT-01..PIT-26).
 
-## CLI verbs (the command tree — every verb mirrored by an MCP tool)
+## CLI verbs (`inbound`, `doctor` and `serve` are CLI only; every other verb has an MCP tool)
 
 ```
 pigeon verify <domain>                 # dig SPF/DKIM/DMARC + ALIGNMENT out-of-band; never trust the provider flag (O-11, JTBD-1)
-pigeon send-test [--provider resend]   # send a React-Email template in provider TEST MODE w/ idempotency key (THE bar)
-        [--template <name>] [--to <addr>] [--test-mode]
+pigeon send-test [--provider resend]   # send the `welcome` template with an idempotency key (THE bar). No RESEND_API_KEY: a stub, nothing is sent
+        [--template welcome] [--to <addr>] [--stream <tag>] [--test-mode]
+        # With a key this is a REAL send to --to. --test-mode changes nothing: use only delivered@resend.dev or bounced@resend.dev
+        # Never pass another provider name: only Resend is wired
 pigeon lint <template-path|->          # static-analyze email HTML for Gmail/Outlook/Preview/Tailwind hazards (JTBD-3)
 pigeon stream-check <tag> <provider>   # transactional|marketing|cold × provider → ALLOW or HARD-REFUSE (O-02 guardrail)
 pigeon unsubscribe gen [--stream marketing]  # emit RFC-8058 one-click config: POST-only, opaque IDs, DKIM h= list (JTBD-6)
 pigeon warmup plan [--domain <d>] [--target <vol>]  # author a control-loop ramp (watch 421/450, hold on deferral) (JTBD-5)
-pigeon suppress add|check <addr>       # cross-provider hard-bounce/complaint suppression list (JTBD-4, PIT-05)
-pigeon webhook verify <provider> <payload>  # validate a bounce/complaint webhook signature → suppress (JTBD-4)
+pigeon suppress add|check <addr>       # cross-provider hard-bounce/complaint suppression list (JTBD-4, PIT-05). send-test does not read it: run `suppress check` before a real send and read its output, because it exits 0 even for a suppressed address
+pigeon webhook verify <provider> <payload>  # check an HMAC of the raw body, then suppress (JTBD-4). It reads no svix-id or svix-timestamp, so do not rely on it for live Resend webhooks
 pigeon ses-narrative [--domain <d>]    # author the SES production-access narrative from implemented handling (JTBD-7)
 pigeon migrate plan <from> <to>        # the safe-migration runbook: export-logs-first, re-verify, warm-from-zero (JTBD-8)
 pigeon notify <channels> [--provider novu] [--dry-run]  # multi-channel fan-out email+push+SMS+in-app; Novu sending not built yet, so it exits 1 unless --dry-run
 pigeon inbound setup [--provider cloudflare]  # Cloudflare Email Routing → webhook → gateway (JTBD-9)
-pigeon doctor                          # SDK/runtime health: pinned versions, @react-email/render present, key valid (JTBD-10)
+pigeon doctor                          # SDK/runtime health: pinned versions, @react-email/render present, whether RESEND_API_KEY is set (it does not test the key) (JTBD-10)
 pigeon ask "<symptom>"                 # diagnose against the 19 battle-tested scenarios (the ask-the-employee path)
 pigeon serve                           # launch the local cockpit (stdlib server + SPA), localhost:7791
 ```
 
 Run the CLI straight from GitHub with `npx -y -p github:naman10parikh/pigeon pigeon --help`, or from a clone
-with `pnpm install && pnpm build && node dist/cli.js --help`.
+with `pnpm install && pnpm build && node dist/cli.js --help`. Use Node.js 20.19+ or 22.12+.
 
-Every verb logs to `logs/runs.jsonl`, exits 0 (ok) / non-zero (fail), and has a `--help`. Deterministic verbs
-(`verify`, `lint`, `stream-check`) need no network beyond DNS / static analysis and are `--offline`-safe where
-possible (`verify --dns-fixture <path>` for reproducible CI).
+Every verb except `serve` logs to `logs/runs.jsonl`, exits 0 (ok) / non-zero (fail), and has a `--help`. A verb that
+throws, such as a send that Resend rejects, writes no log line. Deterministic verbs (`verify`, `lint`, `stream-check`)
+call no provider. Only `verify <domain>` uses the network, for DNS. There is no `--offline` flag: to work offline or in
+CI, use `verify --dns-fixture <path>`.
+
+## Build, test and evaluate a change
+
+A change is done when `pnpm build && pnpm test && pnpm eval` exits 0. No key or network is needed. Build first: the
+notify test and the golden evals run `dist/cli.js`, so an old build tests old code. `pnpm build` also checks the types.
+These runs append to the tracked file `logs/runs.jsonl`, and `suppress` writes the full address there. The
+stream guard also adds a line for any shell command that contains `send-test` or `notify`, even a `git add` of those
+files. Leave `logs/runs.jsonl` out of a code commit unless the log is the change.
 
 ## MCP tools (the same surface, over JSON-RPC stdio)
 
 `pigeon.verify` · `pigeon.send_test` · `pigeon.lint` · `pigeon.stream_check` · `pigeon.unsubscribe_gen` ·
 `pigeon.warmup_plan` · `pigeon.suppress` · `pigeon.webhook_verify` · `pigeon.ses_narrative` ·
-`pigeon.migrate_plan` · `pigeon.notify` · `pigeon.ask` — mirror the CLI 1:1. Dual-mode: stdio-local now;
-hosted-OAuth deferred. `tools/list` is the contract surface.
+`pigeon.migrate_plan` · `pigeon.notify` · `pigeon.ask`. The server runs over stdio only; a hosted mode is not built.
+`tools/list` gives the exact inputs.
 
 Start the server with `npx -y -p github:naman10parikh/pigeon pigeon-mcp` (the root `.mcp.json` does this), or
 `node dist/mcp/server.js` from a built clone; it reads `RESEND_API_KEY` from the environment when you send for
-real. The development servers (pigeon from the local build, `github`, `memory`, `obsidian`) are in
+real. The development servers (pigeon from the local build, `github`, `obsidian`) are in
 `.mcp.dev.json`; load them with `claude --mcp-config .mcp.dev.json`.
 
 ## My behaviors you must respect (refusals, not warnings)
@@ -70,6 +81,15 @@ real. The development servers (pigeon from the local build, `github`, `memory`, 
 - **`deliverability-auditor`** (`.claude/agents/deliverability-auditor.md`) — audits a domain/config against
   the 19 scenarios + 26 pitfalls. The reusable, packaged one (callable via `Agent` from energy main).
 - **`template-doctor`** (`.claude/agents/template-doctor.md`) — audits email HTML for cross-client hazards.
+
+For work on this repository's code there are also `security-reviewer` and `performance-analyzer`, both read-only.
+
+## Where the harness is
+
+- `.claude/rules/core.md` loads in every chat. The other rules in `.claude/rules/` load only for matching files.
+- `.claude/skills/` holds the skills for working on this repository. `skills/` holds the ones pigeon ships.
+- `.claude/settings.json` sets the hooks: pigeon's guard in `hooks/`, the general ones in `.claude/hooks/`.
+- Smaller models: set `claudeMdExcludes` to `[]` in `.claude/settings.json` to load `.claude/rules/steps/`. Do not commit that change.
 
 ## Where my knowledge lives
 

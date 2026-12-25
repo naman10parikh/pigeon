@@ -30,12 +30,12 @@ silently land mail in spam.
 
 ## MCP tools
 
-pigeon's own MCP server ([src/mcp/server.ts](./src/mcp/server.ts), bin `pigeon-mcp`, stdio) mirrors the CLI
-1:1. Start it with `npx -y -p github:naman10parikh/pigeon pigeon-mcp`. The A2A card is at
+pigeon's own MCP server ([src/mcp/server.ts](./src/mcp/server.ts), bin `pigeon-mcp`, stdio) covers every CLI verb
+except `inbound`, `doctor` and `serve`. Start it with `npx -y -p github:naman10parikh/pigeon pigeon-mcp`. The A2A card is at
 [.well-known/agent.json](./.well-known/agent.json).
 
 - [pigeon.verify](./src/mcp/tools.ts): dig SPF, DKIM and DMARC and check alignment out of band.
-- [pigeon.send_test](./src/mcp/tools.ts): send a template in provider test mode with an idempotency key.
+- [pigeon.send_test](./src/mcp/tools.ts): send the `welcome` template with an idempotency key. With RESEND_API_KEY set it is a real send.
 - [pigeon.lint](./src/mcp/tools.ts): find Gmail, Outlook and preview-text hazards in email HTML.
 - [pigeon.stream_check](./src/mcp/tools.ts): allow or hard-refuse a stream and provider pair.
 - [pigeon.unsubscribe_gen](./src/mcp/tools.ts): RFC 8058 one-click unsubscribe config.

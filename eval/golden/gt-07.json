@@ -8,7 +8,7 @@
     "new dedicated IP warmup ramp deferral 421 450"
   ],
   "expect": {
-    "stdout": "matched: SCN"
+    "stdout": "matched: SCN-11"
   },
   "note": "deterministic L1 \u2014 runs the built CLI and asserts; L2 grader tallies binary F1; L3 judge (judge.mjs) is cred-gated."
 }

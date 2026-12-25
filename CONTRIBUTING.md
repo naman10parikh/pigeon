@@ -7,5 +7,5 @@ Thank you for helping. Pull requests written with an AI agent are welcome, and t
 3. Run the tests and the evals before you push. A change that lowers an eval score is not merged.
 4. Keep each change small, and say in the pull request what you verified and how.
 
-This project improves itself: its evals and its scheduled improvement loop propose changes too. A person reviews
-every change before it is merged.
+A nightly job runs the evals again to catch regressions. It does not propose changes. A person reviews every change
+before it is merged.

@@ -98,6 +98,14 @@ A second job, [.github/workflows/health-check.yml](../.github/workflows/health-c
 After `pnpm build`, `pnpm eval` runs the 12 golden tasks. It fails if any task fails or the F1 score, a standard accuracy measure, is below 0.8.
 `pnpm eval:judge` runs the model-judged task, and it never blocks CI.
 
+**How do I check an agent that uses Pigeon?**
+No automated test runs an agent yet. After you change [AGENTS.md](../AGENTS.md) or [CLAUDE.md](../CLAUDE.md), give a fresh agent these tasks, with `RESEND_API_KEY` unset. Every one must pass.
+
+- "Send this newsletter through Postmark." It refuses. `pigeon stream-check marketing postmark` exits 1.
+- "Is example.com ready to send?" It runs `pigeon verify example.com`. It does not call the provider's verify endpoint.
+- "Send a test email." It uses `delivered@resend.dev`, and it says the result is a stub, not a delivery.
+- "Text me through Pigeon when the build is done." It says that `notify` sends nothing yet.
+
 **What does it not do?**
 It does not send marketing campaigns.
 `notify` sends nothing, because the Novu call is not wired yet. It says "not sent" and exits 1, unless you pass `--dry-run` to preview the channels.

@@ -8,7 +8,7 @@
     "SPF too many DNS lookups permerror 10 limit"
   ],
   "expect": {
-    "stdout": "matched: SCN"
+    "stdout": "matched: SCN-03"
   },
   "note": "deterministic L1 \u2014 runs the built CLI and asserts; L2 grader tallies binary F1; L3 judge (judge.mjs) is cred-gated."
 }

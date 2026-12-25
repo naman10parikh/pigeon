@@ -10,9 +10,9 @@
 #
 # WHY A HOOK (not just the in-process checkStream): src/lib/stream-policy.ts already refuses inside
 # runSendTest(). This hook is the COMPLEMENTARY layer one level up — it stops the agent before the
-# command even executes, and it ALSO fires the auto-pause-on-complaint-spike branch (O-24). One rule,
-# two enforcement points (Karpathy: no logic duplicated — the provider set mirrors stream-policy.ts's
-# TRANSACTIONAL_ONLY, kept tiny and in sync).
+# command even executes. It does NOT auto-pause on a complaint spike: O-24 is advice, not built. One
+# rule, two enforcement points (the provider set mirrors stream-policy.ts's TRANSACTIONAL_ONLY, kept
+# tiny and in sync).
 #
 # CONTRACT (Claude Code PreToolUse hook protocol):
 #   - stdin: a JSON event { tool_name, tool_input: { command } }  (Bash tool calls)
@@ -21,7 +21,7 @@
 # It is ALSO directly testable from a shell: pipe a JSON event in, observe exit code + the
 # `"outcome":"blocked"` line appended to logs/runs.jsonl.
 #
-# Refs: OPINIONS O-02 (HARD-REFUSE), O-24 (auto-pause), SCN-05 / PIT-02, HARNESS-OVERRIDES §5.
+# Refs: OPINIONS O-02 (HARD-REFUSE), SCN-05 / PIT-02, HARNESS-OVERRIDES §5.
 
 set -euo pipefail
 

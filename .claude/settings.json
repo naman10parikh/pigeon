@@ -8,20 +8,33 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/hooks/stream-refuse-guard.sh\"",
-            "description": "pigeon stream-refuse-guard: HARD-REFUSE (O-02) — blocks any `pigeon send-test`/`notify` shell command routing a cold/marketing-tagged send through a transactional-only provider (postmark/resend-transactional) = account-death (SCN-05/PIT-02); also the auto-pause-on-spike branch (O-24). Exit 2 = block; appends an append-only `outcome:blocked` line to logs/runs.jsonl (Observability §10)."
+            "description": "pigeon stream-refuse-guard: HARD-REFUSE (O-02) — blocks any `pigeon send-test`/`notify` shell command routing a cold/marketing-tagged send through a transactional-only provider (postmark/resend-transactional) = account-death (SCN-05/PIT-02). Exit 2 = block; appends an append-only `outcome:blocked` line to logs/runs.jsonl (Observability §10)."
           }
         ]
-      }
-    ],
-    "SessionStart": [
+      },
       {
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start-context.sh\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous-commands.cjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Edit|Write|Bash|Grep|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-secrets.cjs\"",
+            "timeout": 5
           }
         ]
       }
     ]
-  }
+  },
+  "claudeMdExcludes": [
+    "**/.claude/rules/steps/**"
+  ]
 }

@@ -8,7 +8,7 @@ description: >-
   transactional template. Returns per-hazard findings (client · symptom · fix)
   citing pigeon's render-hazard pitfalls. Distinct from deliverability-auditor:
   this one audits the PIXELS, not the envelope.
-model: claude-opus-4-8[1m]
+model: opus
 ---
 
 # Template Doctor (pigeon sub-agent)
