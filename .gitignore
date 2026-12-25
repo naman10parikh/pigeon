@@ -29,4 +29,4 @@ vault/Untitled*.base
 dist/
 
 # Mutable runtime state. NOTE: the append-only run-log under logs/ stays COMMITTABLE (Observability §10) — do NOT ignore it.
-logs/suppression.json
+logs/suppression.json*

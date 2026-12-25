@@ -26,6 +26,12 @@ function readStdin(): string {
 /** The reusable lib entrypoint (CLI + MCP). `source` is the HTML/JSX string to lint. */
 export function lintSource(source: string): VerbResult {
   const start = Date.now();
+  // Nothing to lint (an empty file, or a pipe whose producer failed) is not a clean template.
+  if (source.trim().length === 0) {
+    const error = "the template is empty, so nothing was linted";
+    logRun({ verb: "lint", outcome: "fail", ms: Date.now() - start, note: error });
+    return fail({ error }, [`lint: ${error}`]);
+  }
   const hazards = lintHtml(source);
   const blocking = hasBlockingHazard(hazards);
   const lines: string[] =

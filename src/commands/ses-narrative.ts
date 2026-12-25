@@ -20,6 +20,7 @@ export function runSesNarrative(opts: SesNarrativeOptions): VerbResult {
     `SPF + DKIM + DMARC published AND aligned for ${domain} (run \`pigeon verify ${domain}\` — O-25)`,
     "A professional landing page + a privacy policy (AWS inspects your site)",
     "A real bounce/complaint handler in place (consume webhook → suppress → never re-send)",
+    "The suppression check before each send and the auto-pause in answer 4, running in your own sender: pigeon builds neither, so do not claim them until they are true",
   ];
 
   const narrative = {
@@ -31,7 +32,7 @@ export function runSesNarrative(opts: SesNarrativeOptions): VerbResult {
     subscribeUnsubscribe:
       "Transactional mail is exempt from one-click unsubscribe (it's not promotional). For any promotional stream we run a SEPARATE domain with RFC-8058 POST-only one-click unsubscribe (opaque IDs, DKIM-covered headers).",
     bounceComplaintHandling:
-      "We consume SES bounce + complaint notifications via SNS, immediately add hard bounces and complaints to a suppression list, and NEVER re-send to a suppressed address. We auto-pause sending if bounce >5% or complaint >0.1%, and we monitor the SES reputation dashboard. (This is the answer reviewers most often reject as vague — ours is concrete because pigeon implements it.)",
+      "We consume SES bounce + complaint notifications via SNS, immediately add hard bounces and complaints to a suppression list, and NEVER re-send to a suppressed address. We auto-pause sending if bounce >5% or complaint >0.1%, and we monitor the SES reputation dashboard.",
   };
 
   const lines = [

@@ -34,7 +34,9 @@ export interface Readiness {
 function dmarcPolicy(dmarc: string | null): string | null {
   if (!dmarc) return null;
   const m = dmarc.match(/\bp\s*=\s*(none|quarantine|reject)\b/i);
-  return m && m[1] ? m[1].toLowerCase() : null;
+  if (m && m[1]) return m[1].toLowerCase();
+  // RFC 7489 §6.6.3: with no valid p=, a record with rua= acts as p=none; without rua= it is ignored.
+  return /\brua\s*=\s*mailto:/i.test(dmarc) ? "none" : null;
 }
 
 /** True if any selector holds a live key. An empty p= tag means the key is revoked (RFC 6376 §3.6.1). */
@@ -72,7 +74,9 @@ function judgeAlignment(
   const orgOf = (d: string): string => {
     // crude org-domain extraction: last two labels (good enough for *.example.com vs example.com).
     const parts = d.toLowerCase().split(".").filter(Boolean);
-    return parts.length <= 2 ? parts.join(".") : parts.slice(-2).join(".");
+    // Under a suffix such as co.uk or com.au the org domain is the last three labels.
+    const underSuffix = /^(?:ac|co|com|edu|gov|net|or|org)\.[a-z]{2}$/.test(parts.slice(-2).join("."));
+    return parts.slice(underSuffix ? -3 : -2).join(".");
   };
   const from = fromDomain.toLowerCase();
   const orgFrom = orgOf(from);
@@ -120,13 +124,13 @@ export function judgeReadiness(
 
   const spf = bundle.spf !== null;
   const dkim = hasLiveDkimKey(bundle.dkim);
-  const dmarc = bundle.dmarc !== null;
+  const dmarc = dmarcPolicy(bundle.dmarc) !== null;
 
   if (!spf)
     findings.push({
       code: "spf-missing",
       severity: "error",
-      message: "No SPF (v=spf1) TXT record found — mail fails SPF.",
+      message: "No single SPF (v=spf1) TXT record found (none, or more than one) — mail fails SPF.",
       ref: "OPINIONS O-09 (auth is the entry fee)",
     });
   if (!dkim)
@@ -140,7 +144,7 @@ export function judgeReadiness(
     findings.push({
       code: "dmarc-missing",
       severity: "error",
-      message: "No DMARC (_dmarc) record found — no alignment policy published.",
+      message: "No single DMARC (_dmarc) record with a valid p= policy found (none, or more than one) — no alignment policy applies.",
       ref: "OPINIONS O-10 (alignment is what matters)",
     });
 

@@ -231,6 +231,10 @@ export async function callTool(
     if (schema === STR && value !== undefined && value !== null && typeof value !== "string") {
       throw new Error(`'${field}' must be a string`);
     }
+    // Same for a blank one: an unset variable must not pick the stream or the recipient.
+    if ((field === "stream" || field === "to") && typeof value === "string" && value.trim() === "") {
+      throw new Error(`'${field}' must not be blank`);
+    }
   }
 
   switch (name) {

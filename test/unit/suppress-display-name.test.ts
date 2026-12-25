@@ -10,6 +10,12 @@ vi.mock("node:fs", () => {
   const fs = {
     existsSync: (p: string) => files.has(p),
     mkdirSync: () => undefined,
+    rmdirSync: () => undefined,
+    renameSync: (from: string, to: string) => {
+      files.set(to, files.get(from) ?? "");
+      files.delete(from);
+    },
+    copyFileSync: (from: string, to: string) => void files.set(to, files.get(from) ?? ""),
     readFileSync: (p: string) => files.get(p) ?? "",
     writeFileSync: (p: string, data: string) => void files.set(p, data),
     appendFileSync: () => undefined,
