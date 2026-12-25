@@ -1,13 +1,13 @@
 /**
  * pigeon cockpit (Cluster G / G28) — stdlib HTTP server + vanilla-JS SPA on localhost:7791 (RQ-14).
  * Four views, all REAL data: Brain browser · Run log · Eval scores · Ask-the-employee.
- * Zero-dep (node:http + node:fs + node:child_process). Warm-black Energy design (G29) in styles.css.
+ * Zero-dep (node:http + node:fs). Warm-black Energy design (G29) in styles.css.
  */
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { execFile } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runAsk } from "../commands/ask.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", ".."); // dist/cockpit -> repo root
@@ -41,6 +41,10 @@ function goldenTasks(): unknown[] {
 
 export function startCockpit(port = 7791): import("node:http").Server {
   const server = createServer((req, res) => {
+    // A web page can point its own name at 127.0.0.1 and read the run log, so answer local names only.
+    const host = (req.headers.host || "").replace(/:\d+$/, "").toLowerCase();
+    if (host !== "localhost" && host !== "127.0.0.1") return send(res, 403, "forbidden", "text/plain");
+
     const url = new URL(req.url || "/", `http://localhost:${port}`);
     const path = url.pathname;
 
@@ -51,12 +55,11 @@ export function startCockpit(port = 7791): import("node:http").Server {
       let body = "";
       req.on("data", (c) => (body += c));
       req.on("end", () => {
-        let symptom = "";
-        try { symptom = JSON.parse(body || "{}").symptom || ""; } catch { /* ignore */ }
-        if (!symptom) return send(res, 400, JSON.stringify({ error: "symptom required" }));
-        execFile("node", [join(root, "dist", "cli.js"), "ask", symptom], { cwd: root, timeout: 15000 }, (err, stdout) => {
-          send(res, 200, JSON.stringify({ answer: stdout || (err ? String(err.message) : "(no output)") }));
-        });
+        let symptom: unknown;
+        try { symptom = JSON.parse(body || "{}").symptom; } catch { /* ignore */ }
+        if (typeof symptom !== "string" || !symptom) return send(res, 400, JSON.stringify({ error: "symptom required" }));
+        // Call the verb directly: as a command argument, a leading dash reads as an option and a long paste throws.
+        send(res, 200, JSON.stringify({ answer: (runAsk(symptom).lines ?? []).join("\n") }));
       });
       return;
     }

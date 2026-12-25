@@ -51,6 +51,7 @@ export function runInboundSetup(opts: InboundOptions): VerbResult {
       perTenant: "route by the `to` localpart/subdomain to the owning tenant (per-tenant identity — O-15)",
     },
     caveats: [
+      "A domain may publish only ONE v=spf1 record. If it already has one, add include:_spf.mx.cloudflare.net to that record instead of adding the TXT above: a second one makes SPF return permerror for ALL mail (RFC 7208 §4.5).",
       "Cloudflare Email Routing is FORWARDING/receiving only — do NOT use CF outbound send (private beta, no SPF-flattening) (O-23).",
       "The live inbound round-trip (a real reply parsed end-to-end) is a Wave-T / RSI stretch — this verb emits the config + runbook, not a live receive.",
     ],

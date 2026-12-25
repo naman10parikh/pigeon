@@ -14,7 +14,7 @@
  * the dev-tool stdio-local profile only needs request/response, and a dependency-
  * free server keeps the diff surgical (Karpathy simplicity; same call made by the
  * sibling CP123 hush/badge/acorn servers). Methods: `initialize`, `tools/list`,
- * `tools/call`.
+ * `tools/call`, `ping`.
  *
  * Dual-mode (D3): stdio-local NOW (this file); a hosted-OAuth HTTP transport is
  * DEFERRED ("full SaaS deferred" per D3) — when it lands it reuses the SAME
@@ -74,6 +74,13 @@ async function handle(req: JsonRpcRequest): Promise<void> {
           instructions:
             "pigeon — the deliverability-correct transactional-email + notifications employee. It arrives, in the inbox, not the spam folder. Tools cover every CLI verb except inbound, doctor and serve: verify (dig+ALIGNMENT), send_test (a real Resend send when RESEND_API_KEY is set, a stub without it), lint (cross-client render hazards), stream_check (the O-02 HARD-REFUSE truth table), unsubscribe_gen (RFC-8058 POST-only, marketing-only), warmup_plan (control loop), suppress, webhook_verify, ses_narrative, migrate_plan, notify, ask (diagnose vs the 19 scenarios). I REFUSE to route cold/marketing through a transactional-only provider, and I dig DNS myself — I never trust a provider's cached 'verified' flag.",
         });
+        return;
+      }
+
+      // The client's health check: the protocol requires an empty result.
+      case "ping": {
+        if (isNotification) return;
+        reply(id, {});
         return;
       }
 

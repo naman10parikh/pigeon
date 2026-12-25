@@ -87,7 +87,11 @@ async function digTxt(name: string): Promise<string[]> {
       .filter((l) => l.length > 0)
       // dig wraps long TXT in per-string quotes: "v=spf1 ..." "...more..." → join + unquote.
       .map((l) => l.replace(/"\s+"/g, "").replace(/^"|"$/g, ""));
-  } catch {
+  } catch (err) {
+    // No dig at all means nothing was checked, so do not report the records as absent.
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error("`dig` is not installed or not on PATH, so DNS was not checked");
+    }
     return []; // no record / NXDOMAIN / timeout → treated as absent, not a crash
   }
 }
@@ -101,19 +105,24 @@ export async function resolveLive(
   domain: string,
   selectors: string[] = ["resend", "google", "k1", "s1", "selector1", "selector2"],
 ): Promise<DnsBundle> {
+  // dig reads a leading "-", "+" or "@" as an option or a server ("-f<path>" sends a file's lines as queries).
+  if (/^[-+@]/.test(domain)) throw new Error(`"${domain}" is not a domain name`);
   const root = await digTxt(domain);
-  const spf = root.find((r) => r.toLowerCase().startsWith("v=spf1")) ?? null;
+  // Two or more SPF records are a permerror (RFC 7208 §4.5), so only a single one counts.
+  const spfRecords = root.filter((r) => r.toLowerCase().startsWith("v=spf1"));
+  const spf = spfRecords.length === 1 ? (spfRecords[0] ?? null) : null;
 
-  const dmarcRecords = await digTxt(`_dmarc.${domain}`);
-  const dmarc =
-    dmarcRecords.find((r) => r.toLowerCase().startsWith("v=dmarc1")) ?? null;
+  // Receivers skip DMARC when a domain publishes more than one record (RFC 7489 §6.6.3).
+  const dmarcRecords = (await digTxt(`_dmarc.${domain}`)).filter((r) =>
+    r.toLowerCase().startsWith("v=dmarc1"),
+  );
+  const dmarc = dmarcRecords.length === 1 ? (dmarcRecords[0] ?? null) : null;
 
   const dkim: Record<string, string> = {};
   for (const sel of selectors) {
     const recs = await digTxt(`${sel}._domainkey.${domain}`);
-    const hit = recs.find(
-      (r) => r.toLowerCase().includes("v=dkim1") || r.toLowerCase().includes("k=rsa"),
-    );
+    // v= and k= are optional (RFC 6376 §3.6.1): Resend publishes a bare "p=...". Another v= is not DKIM.
+    const hit = recs.find((r) => /v=dkim1|k=rsa|^(?!v=)(?:.*;)?\s*p\s*=/i.test(r));
     if (hit) dkim[sel] = hit;
   }
 

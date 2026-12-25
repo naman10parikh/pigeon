@@ -5,7 +5,7 @@
  */
 import type { Command } from "commander";
 import { logRun } from "../lib/log.js";
-import { ok, printResult, exitFrom, type VerbResult } from "../lib/result.js";
+import { ok, fail, printResult, exitFrom, type VerbResult } from "../lib/result.js";
 
 export interface WarmupOptions {
   domain?: string;
@@ -30,7 +30,13 @@ function buildRamp(targetVolume: number): { day: number; volume: number }[] {
 export function runWarmupPlan(opts: WarmupOptions): VerbResult {
   const start = Date.now();
   const domain = opts.domain ?? "<sending-subdomain>";
-  const target = Number(opts.target ?? "100000") || 100000;
+  const target = Number((opts.target ?? "100000").replace(/,/g, ""));
+  // Never fall back to the default: a plan for a bigger volume than asked for burns a cold domain.
+  if (!Number.isInteger(target) || target <= 0) {
+    const msg = `target must be a whole number of emails per day above 0, got "${opts.target}"`;
+    logRun({ verb: "warmup", outcome: "fail", ms: Date.now() - start, note: msg });
+    return fail({ error: msg }, [`warmup plan: ${msg}`]);
+  }
   const ramp = buildRamp(target);
 
   const plan = {

@@ -13,12 +13,23 @@ export interface SuppressOptions {
   json?: boolean;
 }
 
+/** One mailbox, bare or as "Name <addr>". A list would be stored as one entry that matches nobody. */
+function isOneAddress(address: string): boolean {
+  const bracketed = /^[^<>]*<([^<>]+)>$/.exec(address.trim());
+  return /^[^\s@<>,;]+@[^\s@<>,;]+$/.test((bracketed?.[1] ?? address).trim());
+}
+
 export function runSuppress(
   op: string,
   address: string,
   opts: SuppressOptions,
 ): VerbResult {
   const start = Date.now();
+  if ((op === "add" || op === "check") && !isOneAddress(address)) {
+    const msg = "give exactly one email address";
+    logRun({ verb: "suppress", outcome: "fail", ms: Date.now() - start, note: msg, meta: { op } });
+    return fail({ error: msg }, [`suppress ${op}: ${msg}, got "${address}"`]);
+  }
   if (op === "add") {
     const entry = suppressAdd(address, opts.reason ?? "manual");
     const res = ok({ suppressed: true, ...entry }, [

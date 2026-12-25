@@ -88,7 +88,7 @@ export function lintHtml(source: string): Hazard[] {
   // PIT-18 / SCN-09 — Outlook (Word engine) drops a button + everything below it without MSO/VML.
   const hasButtonLike =
     /<button\b/i.test(source) ||
-    /<a\b[^>]*\b(class|style)=[^>]*\b(btn|button|cta)\b/i.test(source) ||
+    /<a\b[^>]*\b(class(?:name)?|style)=[^>]*\b(btn|button|cta)\b/i.test(source) ||
     /<(button|a)\b[^>]*>(\s*)(get started|verify|confirm|reset|click here|sign in|log in)\b/i.test(
       source,
     );
