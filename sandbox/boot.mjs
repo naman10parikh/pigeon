@@ -47,7 +47,16 @@ function loadDotEnv() {
   try {
     for (const line of readFileSync(join(REPO_ROOT, ".env"), "utf8").split("\n")) {
       const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-      if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+      if (!m || process.env[m[1]]) continue;
+      const raw = m[2].trim();
+      const quoted = /^(["'])(.*?)\1/.exec(raw);
+      const value = quoted ? quoted[2] : raw.replace(/(^|\s)#.*$/, "").trim();
+      // A template placeholder is not a key: leave it out, so the $0 local fallback runs.
+      if (m[1] === "E2B_API_KEY" && value && (!/^e2b_[A-Za-z0-9]{20,}$/.test(value) || /x{6}|your/i.test(value))) {
+        note("E2B_API_KEY in .env does not look like a key (e2b_ and 20 or more letters or digits), so it is ignored");
+        continue;
+      }
+      process.env[m[1]] = value;
     }
   } catch {
     // no .env — rely on the ambient environment (CI sets E2B_API_KEY as a secret).
@@ -98,11 +107,13 @@ function parseSendResult(stdout) {
  * logic exercised end-to-end so the additive CI job is meaningful even without a cred.
  */
 function runLocalFallback() {
+  // No Resend key here: the fallback is the $0 `stub_…` run and must never send a real email.
+  const env = { ...process.env, RESEND_API_KEY: "" };
   const t0 = performance.now();
   const first = execFileSync(
     "node",
     [CLI, ...SEND_ARGS, "--idempotency-key", IDEMPOTENCY_KEY],
-    { cwd: REPO_ROOT, encoding: "utf8" },
+    { cwd: REPO_ROOT, encoding: "utf8", env },
   );
   const localMs = Math.round((performance.now() - t0) * 10) / 10;
   const r1 = parseSendResult(first);
@@ -110,7 +121,7 @@ function runLocalFallback() {
   const second = execFileSync(
     "node",
     [CLI, ...SEND_ARGS, "--idempotency-key", IDEMPOTENCY_KEY],
-    { cwd: REPO_ROOT, encoding: "utf8" },
+    { cwd: REPO_ROOT, encoding: "utf8", env },
   );
   const r2 = parseSendResult(second);
 
