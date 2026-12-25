@@ -32,7 +32,7 @@ RUNS_LOG="${REPO_ROOT}/logs/runs.jsonl"
 
 # Providers that BAN cold/bulk and suspend the whole account on detection.
 # Mirrors TRANSACTIONAL_ONLY in src/lib/stream-policy.ts (kept in sync by review).
-TRANSACTIONAL_ONLY_RE='^(postmark|resend|resend-transactional|ses-transactional)$'
+TRANSACTIONAL_ONLY_RE='^(postmark|mailgun|resend|resend-transactional|ses-transactional)$'
 
 # --- read the event ----------------------------------------------------------------------------
 # Read stdin if present (the PreToolUse JSON event); empty string if invoked with no stdin.

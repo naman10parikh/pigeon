@@ -82,7 +82,7 @@ export async function runSendTest(
   const msg: OutboundMessage = { to, subject, html, stream };
 
   const idempotencyKey =
-    opts.idempotencyKey ??
+    opts.idempotencyKey?.trim() || // an empty key would send with no key at all (O-13)
     deriveIdempotencyKey({
       provider: providerName,
       to,

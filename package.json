@@ -12,6 +12,7 @@
   "files": [
     "dist",
     "src/templates",
+    "src/cockpit/public",
     "sandbox",
     "brain",
     "skills",

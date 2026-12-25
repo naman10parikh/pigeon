@@ -38,7 +38,7 @@ function deterministicHalf() {
   // 1c. record the run
   const logsDir = join(root, "logs");
   mkdirSync(logsDir, { recursive: true });
-  appendFileSync(join(logsDir, "runs.jsonl"), JSON.stringify({ verb: "rsi", outcome: "ok", ms: 0, model: "deterministic-$0" }) + "\n");
+  appendFileSync(join(logsDir, "runs.jsonl"), JSON.stringify({ ts: new Date().toISOString(), verb: "rsi", outcome: "ok", ms: 0, model: "deterministic-$0" }) + "\n");
   log("  recorded run → logs/runs.jsonl");
 }
 

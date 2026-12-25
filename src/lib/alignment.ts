@@ -37,6 +37,11 @@ function dmarcPolicy(dmarc: string | null): string | null {
   return m && m[1] ? m[1].toLowerCase() : null;
 }
 
+/** True if any selector holds a live key. An empty p= tag means the key is revoked (RFC 6376 §3.6.1). */
+function hasLiveDkimKey(dkim: Record<string, string>): boolean {
+  return Object.values(dkim).some((r) => !/(?:^|;)\s*p\s*=\s*\\?(?:;|$)/i.test(r));
+}
+
 /** Parse DMARC alignment mode for a tag (adkim / aspf): "s" (strict) | "r" (relaxed, default). */
 function dmarcAlignMode(dmarc: string | null, tag: "adkim" | "aspf"): "s" | "r" {
   if (!dmarc) return "r";
@@ -76,7 +81,7 @@ function judgeAlignment(
   const aspf = dmarcAlignMode(bundle.dmarc, "aspf");
 
   // DKIM alignment.
-  const hasDkim = Object.keys(bundle.dkim).length > 0;
+  const hasDkim = hasLiveDkimKey(bundle.dkim);
   if (hasDkim) {
     // With an explicit signingDomain hint (fixture), check it directly.
     if (hints.signingDomain) {
@@ -84,8 +89,10 @@ function judgeAlignment(
       const dkimAligned = adkim === "s" ? sd === from : orgOf(sd) === orgFrom;
       if (dkimAligned) return { aligned: true, how: `dkim(${adkim})` };
     } else {
-      // No hint: a DKIM record published under the From: domain signs as the From: domain.
-      return { aligned: true, how: `dkim(${adkim})@from` };
+      // No hint: a DKIM record signs as the domain it is published under, so compare that with From:.
+      const sd = bundle.domain.toLowerCase();
+      const dkimAligned = adkim === "s" ? sd === from : orgOf(sd) === orgFrom;
+      if (dkimAligned) return { aligned: true, how: `dkim(${adkim})@from` };
     }
   }
 
@@ -112,7 +119,7 @@ export function judgeReadiness(
   const findings: Finding[] = [];
 
   const spf = bundle.spf !== null;
-  const dkim = Object.keys(bundle.dkim).length > 0;
+  const dkim = hasLiveDkimKey(bundle.dkim);
   const dmarc = bundle.dmarc !== null;
 
   if (!spf)

@@ -16,7 +16,7 @@ export type Stream = (typeof STREAMS)[number];
  * Providers pigeon knows, tagged by what they PERMIT. Transactional-only providers ban
  * cold/unsolicited/bulk-to-unverified and suspend the whole account on detection.
  */
-const TRANSACTIONAL_ONLY = new Set(["postmark", "resend", "resend-transactional", "ses-transactional"]);
+const TRANSACTIONAL_ONLY = new Set(["postmark", "mailgun", "resend", "resend-transactional", "ses-transactional"]);
 const PERMISSIVE = new Set(["sendgrid", "mailgun-bulk", "ses", "amazonses"]);
 
 export interface StreamDecision {
