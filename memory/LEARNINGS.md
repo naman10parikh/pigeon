@@ -1,6 +1,6 @@
 # pigeon — LEARNINGS (append-only)
 
-Every error → root cause → rule. Auto-compressed when >500 lines (memory-compress.sh).
+Every error → root cause → rule. When this file passes 500 lines, move the oldest entries to `memory/archive/`.
 
 ## 2026-06-21 · Escape what goes into a JSONL line
 - **What broke:** the stream guard wrote its reason, quotes and all, into `logs/runs.jsonl`, which made the

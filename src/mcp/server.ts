@@ -72,7 +72,7 @@ async function handle(req: JsonRpcRequest): Promise<void> {
           serverInfo: { name: "pigeon", version: SERVER_VERSION },
           capabilities: { tools: {} },
           instructions:
-            "pigeon — the deliverability-correct transactional-email + notifications employee. It arrives, in the inbox, not the spam folder. Tools mirror the CLI 1:1: verify (dig+ALIGNMENT), send_test (Resend test-mode + idempotency), lint (cross-client render hazards), stream_check (the O-02 HARD-REFUSE truth table), unsubscribe_gen (RFC-8058 POST-only, marketing-only), warmup_plan (control loop), suppress, webhook_verify, ses_narrative, migrate_plan, notify, ask (diagnose vs the 19 scenarios). I REFUSE to route cold/marketing through a transactional-only provider, and I dig DNS myself — I never trust a provider's cached 'verified' flag.",
+            "pigeon — the deliverability-correct transactional-email + notifications employee. It arrives, in the inbox, not the spam folder. Tools cover every CLI verb except inbound, doctor and serve: verify (dig+ALIGNMENT), send_test (a real Resend send when RESEND_API_KEY is set, a stub without it), lint (cross-client render hazards), stream_check (the O-02 HARD-REFUSE truth table), unsubscribe_gen (RFC-8058 POST-only, marketing-only), warmup_plan (control loop), suppress, webhook_verify, ses_narrative, migrate_plan, notify, ask (diagnose vs the 19 scenarios). I REFUSE to route cold/marketing through a transactional-only provider, and I dig DNS myself — I never trust a provider's cached 'verified' flag.",
         });
         return;
       }

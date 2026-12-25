@@ -26,7 +26,7 @@ _Pigeon is part of an agent-native play for agent-native systems that can eventu
 ## What it is
 
 pigeon makes transactional email arrive in the inbox, not the spam folder. It sits above whichever email
-provider SDK is wired (Resend by default; Postmark and SES as alternatives) and owns what the SDK leaves
+provider SDK is wired (only Resend today; Postmark and SES are documented, not built) and owns what the SDK leaves
 out: domain authentication and alignment, keeping transactional mail apart from marketing mail, rendering
 that works in every client, suppression, warmup, one-click unsubscribe and safe provider migration. It
 is for teams and agents that send password resets, receipts and alerts and need them to land.
@@ -94,7 +94,7 @@ Codex, Cursor, OpenCode, GitHub Copilot and other agents read [AGENTS.md](AGENTS
 
 ## Quick start
 
-You need Node.js 18 or later and pnpm.
+You need Node.js 20.19+ or 22.12+, and pnpm.
 
 ```bash
 git clone https://github.com/naman10parikh/pigeon && cd pigeon
@@ -106,8 +106,8 @@ node dist/cli.js verify notifications.example.com --dns-fixture eval/fixtures/dn
 # Refuse the routing that gets a whole account suspended (exits 1 with the reason)
 node dist/cli.js stream-check cold postmark
 
-# Send in provider test mode with an idempotency key (without RESEND_API_KEY it returns a stub result)
-node dist/cli.js send-test --provider resend --test-mode --template welcome --to delivered@resend.dev
+# Send with an idempotency key (a stub without RESEND_API_KEY, a real send to --to with one)
+node dist/cli.js send-test --provider resend --template welcome --to delivered@resend.dev
 
 # Find rendering hazards in a React Email template
 node dist/cli.js lint src/templates/welcome.tsx
@@ -134,13 +134,14 @@ from GitHub.
   network error does not send twice.
 - **Render correctly.** `pigeon lint` finds the Gmail, Outlook and preview-text hazards that send good
   mail to spam or break it on screen.
-- **Handle what comes back.** `pigeon suppress` and `pigeon webhook verify` stop mail to bounced and
-  complaining addresses across providers; `pigeon warmup plan` ramps a new domain by watching deferrals.
+- **Handle what comes back.** `pigeon suppress` and `pigeon webhook verify` keep one list of bounced and
+  complaining addresses. `send-test` does not check that list yet, so run `pigeon suppress check` first.
+  `pigeon warmup plan` ramps a new domain by watching deferrals.
 - **Know the field.** The brain in `brain/` holds 10 jobs, 19 battle-tested scenarios, 26 opinions and 26
   known pitfalls. `pigeon ask "<symptom>"` matches a symptom to a scenario.
 
 Authentication is necessary, not sufficient: reputation and engagement still decide inbox placement, and
-pigeon never claims otherwise. Every send is logged to `logs/runs.jsonl`. A person can open the local
+pigeon never claims otherwise. Every accepted or refused send is logged to `logs/runs.jsonl`. A person can open the local
 cockpit with `pigeon serve` (http://127.0.0.1:7791). It is built on the Energy harness formula: one
 repository is one agent employee, with its identity, memory, skills, hooks, sub-agents and MCP server
 inside it.

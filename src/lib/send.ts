@@ -28,7 +28,7 @@ export interface SendResult {
   provider: string;
   /** the idempotency key attached to this send (O-13). */
   idempotencyKey: string;
-  /** true when the result came from the test-mode/stub path (no real recipient touched). */
+  /** true only when nothing was really sent (the no-key stub or a mock); false for a real send. */
   testMode: boolean;
 }
 
@@ -36,9 +36,10 @@ export interface SendResult {
 export interface ProviderAdapter {
   readonly name: string;
   /**
-   * Send a message in test mode (reserved test addresses, no real recipient — RQ-7). `idempotencyKey`
-   * is forwarded to the provider's Idempotency-Key surface where supported, and always attached to
-   * the result so the dedup cache can key on it (O-13).
+   * Send a message for `send-test`. With a provider key this is a REAL send to `msg.to`, so callers
+   * should use only reserved test addresses (RQ-7). `idempotencyKey` is forwarded to the provider's
+   * Idempotency-Key surface where supported, and always attached to the result so the dedup cache
+   * can key on it (O-13).
    */
   sendTest(msg: OutboundMessage, idempotencyKey: string): Promise<SendResult>;
 }

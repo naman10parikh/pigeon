@@ -1,8 +1,9 @@
 /**
- * `pigeon send-test` — render a React-Email template + send it through the provider adapter in
- * TEST MODE with a default idempotency key (THE bar, half 2 — PLAN §5). Returns { id, accepted,
- * idempotencyKey }. A second identical call with the same key does NOT create a second send
- * (O-13/PIT-15) — the dedup proof is owned here.
+ * `pigeon send-test` — render a React-Email template + send it through the provider adapter with a
+ * default idempotency key (THE bar, half 2 — PLAN §5). With RESEND_API_KEY set this is a REAL send
+ * to --to; there is no provider test mode. Returns { id, accepted, idempotencyKey, testMode }. A
+ * second identical call with the same key does NOT create a second send (O-13/PIT-15) — the dedup
+ * proof is owned here.
  *
  * Render uses @react-email/render (PINNED + explicit — PIT-14). Provider defaults to Resend
  * (O-18); with no RESEND_API_KEY the adapter returns a deterministic stub so the property + the
@@ -69,8 +70,13 @@ export async function runSendTest(
     return res;
   }
 
-  const provider =
-    deps?.provider ?? (providerName === "resend" ? new ResendProvider() : new ResendProvider());
+  // Only Resend is wired. Refuse any other name, or the mail would go out through Resend.
+  if (!deps?.provider && providerName !== "resend") {
+    const reason = `provider "${providerName}" is not wired; only "resend" can send`;
+    logRun({ verb: "send-test", outcome: "refused", ms: Date.now() - start, note: reason });
+    return fail({ allowed: false, reason }, [`send-test REFUSED: ${reason}`]);
+  }
+  const provider = deps?.provider ?? new ResendProvider();
 
   const { html, subject } = await renderTemplate(templateName);
   const msg: OutboundMessage = { to, subject, html, stream };
@@ -121,12 +127,12 @@ export async function runSendTest(
 export function registerSendTest(program: Command): void {
   program
     .command("send-test")
-    .description("send a React-Email template in provider TEST MODE with an idempotency key (THE bar)")
+    .description("send a React-Email template with an idempotency key: a real send to --to when RESEND_API_KEY is set, a stub without it (THE bar)")
     .option("--provider <name>", "provider adapter (default: resend)", "resend")
     .option("--template <name>", "template to render + send (default: welcome)", "welcome")
     .option("--to <addr>", "recipient (default: delivered@resend.dev test inbox)", "delivered@resend.dev")
     .option("--stream <tag>", "message stream (default: transactional)", "transactional")
-    .option("--test-mode", "send in test mode (reserved test addresses, no real recipient)")
+    .option("--test-mode", "changes nothing today; with RESEND_API_KEY set the mail goes to --to for real")
     .option("--idempotency-key <key>", "override the derived idempotency key")
     .option("--json", "emit the structured send result")
     .action(async (opts: SendTestOptions) => {

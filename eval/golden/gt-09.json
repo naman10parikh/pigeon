@@ -8,7 +8,7 @@
     "email blank in Gmail clipped 102kb tailwind"
   ],
   "expect": {
-    "stdout": "matched: SCN"
+    "stdout": "matched: SCN-10"
   },
   "note": "deterministic L1 \u2014 runs the built CLI and asserts; L2 grader tallies binary F1; L3 judge (judge.mjs) is cred-gated."
 }

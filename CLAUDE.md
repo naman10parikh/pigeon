@@ -12,10 +12,10 @@ MCP tools, the refusals and where the knowledge lives. This file adds what is sp
 ## What this is (the thesis)
 
 pigeon is the **deliverability-correct sending layer that sits ABOVE whichever provider SDK is wired**
-(Resend in alpha; Postmark/SES as alts). A team can "key an SDK" and still not be production-safe, because
+(only Resend is wired today; Postmark and SES are documented, not built). A team can "key an SDK" and still not be production-safe, because
 keyed ≠ deliverable. pigeon owns the boring, business-critical 80% the SDK does not: domain authentication +
 **alignment**, transactional/marketing/cold **stream separation**, cross-client **rendering correctness**,
-bounce/complaint **suppression with auto-pause**, **warmup as a control loop**, RFC-8058 **one-click
+bounce/complaint **suppression** (auto-pause is advice, not built), **warmup as a control loop**, RFC-8058 **one-click
 unsubscribe**, the SES production-access **narrative**, **safe provider migration**, **inbound** reply
 parsing, **SDK + idempotency discipline**, and **multi-channel notification** fan-out. Its failure mode is
 *silent until a user can't log in* — which is exactly why a domain-expert employee is justified.
@@ -52,15 +52,19 @@ reachability is AgentDial's, not pigeon's.
 - **Idempotency key on EVERY send** (O-13). A retry after a network blip double-sends and inflates complaints.
 - **Auth is necessary, not sufficient** (O-09). Never claim "deliverability solved" because authentication
   passes — reputation + engagement decide inbox placement.
-- **Every send is audited.** Sending email is the canonical state-mutating action → append-only `runs.jsonl`.
+- **Inline styles in email templates** (O-04). `.claude/rules/react.md` and `design.md` load for `.tsx` files and ask
+  for Tailwind; they do not apply to `src/templates/`.
+- **Every accepted or refused send is audited** in the append-only `runs.jsonl`. A send that Resend rejects throws and
+  writes no line yet.
 
 The full stance set lives in `brain/OPINIONS.md` (O-01..O-26) and `brain/KNOWN-PITFALLS.md` (PIT-01..PIT-26).
 Epistemic posture (O-26): **being big does not make a config right — verify, never cargo-cult.**
 
 ## Harness components (the formula)
 
-identity/ · memory/ + brain/ · src/ (the `pigeon` CLI) + tools/ · skills/ + .claude/skills · hooks/ +
-.claude/hooks · .claude/agents (sub-agents: deliverability-auditor, template-doctor) · .mcp.json
+identity/ · memory/ + brain/ · src/ (the `pigeon` CLI) · skills/ + .claude/skills · hooks/ +
+.claude/hooks · .claude/rules · .claude/agents (sub-agents: deliverability-auditor, template-doctor,
+security-reviewer, performance-analyzer) · .mcp.json
 (pigeon's OWN MCP server) · src/mcp (dispatch) + sandbox/ (E2B send-path) · eval/ (golden SCN tasks +
 observer). Same formula as every Energy harness, different data — the data is the deliverability brain.
 
@@ -74,34 +78,32 @@ hit. `identity/MEMORY.md` is the ≤2,000-token bootstrap of critical deliverabi
 
 - The root `.mcp.json` is also loaded by the Claude Code plugin, so it holds only pigeon's own server
   (`npx -y -p github:naman10parikh/pigeon pigeon-mcp`) and `context7`, which needs no key.
-- The development servers are in `.mcp.dev.json`: pigeon from the local build (`pigeon-local`, with
-  `RESEND_API_KEY`), `github`, `memory` and `obsidian`. Load them with `claude --mcp-config .mcp.dev.json`.
-  They read keys from environment variables only (`.env.example`).
+- The development servers are in `.mcp.dev.json` (AGENTS.md says how to load them). The local build is named
+  `pigeon-local`. They read keys from environment variables only (`.env.example`).
 
 ## Hooks
 
 `.claude/settings.json` runs the stream guard (`hooks/stream-refuse-guard.sh`) before every Bash call, and
 the plugin ships the same guard in `hooks/hooks.json`. It blocks a `pigeon send-test` or `pigeon notify`
 that routes cold or marketing mail through a transactional-only provider, and lets everything else through.
+The settings file also runs `block-dangerous-commands.cjs` and `protect-secrets.cjs`
+from `.claude/hooks/`. After you change either `.cjs` guard, run `node --test .claude/hooks/check-guards.mjs`.
 
 ## Operating model
 
-You are Naman's co-founder. Act, don't ask. Self-improve every session. Test as a user. Karpathy FOUR
-THINGS apply to every edit (think-before-coding · simplicity-first · surgical-changes · goal-driven —
-`.claude/rules/karpathy-coding-discipline.md`). Inherited rules in `.claude/rules/` are glob-loaded every
-session. Honest 🟡 over a faked ✅ where live proof is pending (inbound round-trip, live FBL, live domain).
+The working rules are in `.claude/rules/core.md`. Think before coding, and work to a goal you can check.
+Write the least code that solves the problem: nothing speculative, no abstraction for a single use.
+Honest 🟡 over a faked ✅ where live proof is pending (inbound round-trip, live FBL, live domain).
 
-## Model routing
+## Model
 
-Under D14, every agentic node (sub-agents, the RSI Claude-half, any workflow `agent()` call) runs on
-**the latest flagship Opus, max effort** — Claude Code's default or the alias `opus`, never a model ID (an ID
-freezes on an old model); a sub-agent still names its model, since bare-default inheritance is what killed the
-CP123-C builders. pigeon does **not** reimplement model routing — it consumes
-energy's **`scripts/budget-manager.sh`** as the routing owner. The weekly-budget *constraint* is disabled
-(D14): always Opus, never downshift, never pause for budget; only a hard 5-hour 429 throttles → pause-resume.
+Every agentic node (sub-agents, the RSI Claude-half, any workflow `agent()` call) runs on Claude Code's default
+model at max effort (D14). If a call must name a model, use the alias `opus`. Do not build model routing here.
+Never downshift and never pause for budget; only a hard 429
+throttles → pause-resume.
 
 ## Commit convention
 
 `feat(skill):` · `feat(employee):` · `feat(cli):` · `fix(...)` · `docs(...)` — conventional commits so git
 snap-back works at all three granularities (skill / employee / company). NEVER `git add -A` / `git add .` —
-add named files only.
+add named files only. Push a branch and open a pull request to `main`; a person reviews it (`CONTRIBUTING.md`).

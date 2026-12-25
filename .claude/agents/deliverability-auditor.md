@@ -8,7 +8,7 @@ description: >-
   ranked findings list (symptom → diagnosis → resolution → prevention) with the
   exact brain artifact each finding cites. Reusable across the fleet via the A2A
   card.
-model: claude-opus-4-8[1m]
+model: opus
 ---
 
 # Deliverability Auditor (pigeon sub-agent)

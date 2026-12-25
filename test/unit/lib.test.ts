@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { checkStream, parseStream, isTransactionalOnly, isPermissive, STREAMS } from "../../src/lib/stream-policy.js";
 import { encodeSubscriberId, decodeSubscriberId, signUnsubToken, verifyUnsubToken } from "../../src/lib/opaque-id.js";
 import { lintHtml, hasBlockingHazard } from "../../src/lib/render-hazards.js";
+import { runSendTest } from "../../src/commands/send-test.js";
 
 describe("stream-policy — the HARD-REFUSE truth table (O-02/SCN-05/PIT-02)", () => {
   it("REFUSES cold → a transactional-only provider (account-death guardrail)", () => {
@@ -46,6 +47,14 @@ describe("stream-policy — the HARD-REFUSE truth table (O-02/SCN-05/PIT-02)", (
     expect(isTransactionalOnly("sendgrid")).toBe(false);
     expect(isPermissive("sendgrid")).toBe(true);
     expect(isPermissive("postmark")).toBe(false);
+  });
+});
+
+describe("send-test provider guard", () => {
+  it("refuses a provider that is not wired, so cold mail cannot go out through Resend", async () => {
+    const res = await runSendTest({ provider: "sendgrid", stream: "cold" });
+    expect(res.ok).toBe(false);
+    expect(res.data.reason).toMatch(/not wired/);
   });
 });
 

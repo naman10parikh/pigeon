@@ -4,8 +4,9 @@
  * pin). PIN: `resend@6.14.0` (exact in package.json) — v6.9.0+ added mailparser that breaks edge
  * runtimes (PIT-03/SCN-06); a Node CLI is unaffected, but the pin is the discipline.
  *
- * Test mode (RQ-7): a restricted/sandbox key + Resend's reserved test addresses
- * (delivered@resend.dev / bounced@resend.dev) — never touches a real recipient.
+ * With a key every send is REAL and the result says testMode: false. This adapter does not limit the
+ * recipient: to reach no person, send only to Resend's reserved test addresses (RQ-7:
+ * delivered@resend.dev / bounced@resend.dev).
  *
  * No-key fallback: when RESEND_API_KEY is absent, sendTest returns a DETERMINISTIC stub result so
  * the idempotency property + the deterministic merge-gate run with ZERO creds (D15 local-first).
@@ -52,7 +53,7 @@ export class ResendProvider implements ProviderAdapter {
       };
     }
 
-    // Live test-mode send via the pinned SDK. Dynamic import keeps the SDK off the no-key path
+    // Real send via the pinned SDK. Dynamic import keeps the SDK off the no-key path
     // (and off edge bundlers that choke on its mailparser dep — PIT-03).
     const { Resend } = await import("resend");
     const client = new Resend(this.apiKey);
@@ -74,7 +75,7 @@ export class ResendProvider implements ProviderAdapter {
       accepted: true,
       provider: this.name,
       idempotencyKey,
-      testMode: true,
+      testMode: false,
     };
   }
 }

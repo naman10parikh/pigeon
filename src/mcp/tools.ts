@@ -66,7 +66,7 @@ export const TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
   {
     name: "pigeon.send_test",
     description:
-      "Render a React-Email template and send it through the active provider in TEST MODE with a default idempotency key (THE acceptance bar half 2). Returns { id, accepted, idempotencyKey, testMode, deduped }. Respects the O-02 HARD-REFUSE stream guardrail even in test mode.",
+      "Render a React-Email template and send it through Resend with a default idempotency key (THE acceptance bar half 2). With RESEND_API_KEY set this is a REAL send to `to`, and testMode changes nothing: use only delivered@resend.dev or bounced@resend.dev. Without a key it returns a stub and sends nothing. Returns { id, accepted, idempotencyKey, testMode, deduped }. Respects the O-02 HARD-REFUSE stream guardrail even in test mode.",
     inputSchema: {
       type: "object",
       properties: {
@@ -119,7 +119,7 @@ export const TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
   {
     name: "pigeon.suppress",
     description:
-      "Cross-provider hard-bounce/complaint suppression list — add or check an address; suppressed addresses are NEVER re-sent (PIT-05, the AUP-threshold guardrail). Returns { suppressed, entry }.",
+      "Cross-provider hard-bounce/complaint suppression list — add or check an address; send_test does not read this list, so check it before a real send (PIT-05, the AUP-threshold guardrail). Returns { suppressed, entry }.",
     inputSchema: {
       type: "object",
       properties: { op: STR, address: STR, reason: STR },
