@@ -204,6 +204,11 @@ function asStringArray(v: unknown, field: string): string[] {
   throw new Error(`'${field}' must be a string[] or a comma-separated string`);
 }
 
+function asReason(v: unknown): "hard-bounce" | "complaint" | "manual" {
+  if (v === "hard-bounce" || v === "complaint" || v === "manual") return v;
+  throw new Error("'reason' must be one of: hard-bounce, complaint, manual");
+}
+
 /** Wrap a VerbResult into the MCP tool-call shape (ok:false → isError:true). */
 function fromVerb(res: VerbResult): ToolCallResult {
   return { content: res.data, isError: !res.ok };
@@ -218,6 +223,16 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<ToolCallResult> {
+  // A wrong-typed text argument must fail, not fall back to a default (a dropped `stream` would
+  // skip the O-02 refusal; a dropped `to` would mail the default inbox).
+  const properties = TOOL_DESCRIPTORS.find((t) => t.name === name)?.inputSchema.properties ?? {};
+  for (const [field, schema] of Object.entries(properties)) {
+    const value = args[field];
+    if (schema === STR && value !== undefined && value !== null && typeof value !== "string") {
+      throw new Error(`'${field}' must be a string`);
+    }
+  }
+
   switch (name) {
     case "pigeon.verify":
       return fromVerb(
@@ -272,7 +287,7 @@ export async function callTool(
       return fromVerb(
         runSuppress(asString(args.op, "op"), asString(args.address, "address"), {
           ...(optString(args.reason) !== undefined
-            ? { reason: args.reason as "hard-bounce" | "complaint" | "manual" }
+            ? { reason: asReason(args.reason) }
             : {}),
         }),
       );

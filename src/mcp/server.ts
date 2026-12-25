@@ -132,6 +132,7 @@ function main(): void {
     return;
   }
   const rl = createInterface({ input: process.stdin, terminal: false });
+  const pending = new Set<Promise<void>>();
   rl.on("line", (line) => {
     const trimmed = line.trim();
     if (trimmed.length === 0) return;
@@ -144,12 +145,16 @@ function main(): void {
       return;
     }
     // handle() is async; surface any unexpected rejection to stderr (never stdout).
-    void handle(req).catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`pigeon-mcp: ${message}\n`);
-    });
+    const job: Promise<void> = handle(req)
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`pigeon-mcp: ${message}\n`);
+      })
+      .finally(() => pending.delete(job));
+    pending.add(job);
   });
-  rl.on("close", () => process.exit(0));
+  // Let running calls reply and write their audit line before the exit.
+  rl.on("close", () => void Promise.allSettled(pending).then(() => process.exit(0)));
 }
 
 main();

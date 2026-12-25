@@ -39,7 +39,9 @@ function save(entries: SuppressionEntry[]): void {
 }
 
 function norm(addr: string): string {
-  return addr.trim().toLowerCase();
+  // "Ann <ann@example.com>" and "ann@example.com" are the same mailbox.
+  const bracketed = /<([^<>]+)>\s*$/.exec(addr);
+  return (bracketed?.[1] ?? addr).trim().toLowerCase();
 }
 
 /** Add an address to the suppression list (idempotent on the address). Returns the entry. */
@@ -49,7 +51,7 @@ export function suppressAdd(
 ): SuppressionEntry {
   const a = norm(address);
   const entries = load();
-  const existing = entries.find((e) => e.address === a);
+  const existing = entries.find((e) => norm(e.address) === a);
   if (existing) return existing;
   const entry: SuppressionEntry = { address: a, reason, at: new Date().toISOString() };
   entries.push(entry);
@@ -60,11 +62,11 @@ export function suppressAdd(
 /** Is this address suppressed? (the never-resend gate.) */
 export function isSuppressed(address: string): boolean {
   const a = norm(address);
-  return load().some((e) => e.address === a);
+  return load().some((e) => norm(e.address) === a);
 }
 
 /** Look up a suppression entry (or null). */
 export function suppressCheck(address: string): SuppressionEntry | null {
   const a = norm(address);
-  return load().find((e) => e.address === a) ?? null;
+  return load().find((e) => norm(e.address) === a) ?? null;
 }

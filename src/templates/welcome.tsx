@@ -3,7 +3,7 @@
  * sends (PLAN §5). Rendered to HTML via @react-email/render (PINNED + explicit — PIT-14/SCN-07).
  *
  * Deliberately inline-styled (O-04: never trust <style> blocks / media queries — PIT-16) and with
- * a non-empty <Preview> (PIT-17: a blank Preview blanks the whole email in Gmail). Dogfooded: this
+ * a non-empty Preview (PIT-17: a blank Preview blanks the whole email in Gmail). Dogfooded: this
  * passes `pigeon lint` clean.
  */
 import * as React from "react";
