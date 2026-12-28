@@ -35,4 +35,12 @@ describe("MCP server on stdin close", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 25000);
+
+  it("sends a long answer whole when the input closes right after the request", () => {
+    const r = spawnSync(process.execPath, ["--import", "tsx", join(process.cwd(), "src", "mcp", "server.ts")], {
+      encoding: "utf8",
+      input: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "y".repeat(200_000) }),
+    });
+    expect(JSON.parse(r.stdout).id).toBe(1);
+  }, 25000);
 });
