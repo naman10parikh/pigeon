@@ -7,9 +7,9 @@
  * minimum-viable; a production deploy would back this with a per-tenant store, O-15).
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { renameSync, rmdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, renameSync, rmdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { domainToASCII, fileURLToPath } from "node:url";
 
 export interface SuppressionEntry {
   address: string;
@@ -53,6 +53,14 @@ function keepUnreadableList(): void {
   process.stderr.write(`pigeon: the suppression list could not be read; the old file is kept at ${kept}\n`);
 }
 
+/** A list that an add set aside because it could not be read. Its addresses are missing from the new list. */
+function setAsideList(): string | undefined {
+  const p = listPath();
+  if (!existsSync(p)) return undefined;
+  const name = readdirSync(dirname(p)).find((f) => f.startsWith(`${basename(p)}.unreadable-`));
+  return name && join(dirname(p), name);
+}
+
 function save(entries: SuppressionEntry[]): void {
   const p = listPath();
   mkdirSync(dirname(p), { recursive: true });
@@ -87,9 +95,19 @@ function withListLock<T>(change: () => T): T {
 }
 
 function norm(addr: string): string {
-  // "Ann <ann@example.com>" and "ann@example.com" are the same mailbox.
-  const bracketed = /<([^<>]+)>\s*$/.exec(addr);
-  return (bracketed?.[1] ?? addr).trim().toLowerCase();
+  // "Ann <ann@example.com>" and "ann@example.com" are the same mailbox. Text copied from a page or a sheet can
+  // hold characters nobody sees, and a copied mail link starts with "mailto:".
+  const seen = addr.replace(/\p{Cf}/gu, "");
+  const bracketed = /<([^<>]+)>\s*$/.exec(seen);
+  return (bracketed?.[1] ?? seen).trim().toLowerCase().replace(/^mailto:/, "").normalize("NFC");
+}
+
+/** What two spellings of one mailbox share: "ann@bücher.de", "ann@xn--bcher-kva.de" and "ann@bücher.de." are one. */
+function mailboxKey(addr: string): string {
+  const a = norm(addr);
+  const at = a.lastIndexOf("@") + 1;
+  const host = a.slice(at).replace(/\.$/, "");
+  return a.slice(0, at) + (domainToASCII(host) || host);
 }
 
 /** The one mailbox a text names. Throws on none or several: an answer about one would pass over the rest. */
@@ -119,7 +137,7 @@ function addEntry(
   const a = oneAddress(address);
   keepUnreadableList();
   const entries = load();
-  const existing = entries.find((e) => norm(e.address) === a);
+  const existing = entries.find((e) => mailboxKey(e.address) === mailboxKey(a));
   if (existing) return existing;
   const entry: SuppressionEntry = { address: a, reason, at: new Date().toISOString() };
   entries.push(entry);
@@ -137,5 +155,12 @@ export function suppressCheck(address: string): SuppressionEntry | null {
   const a = oneAddress(address);
   // Read as empty, a damaged list would call every bounced or complaining address safe to mail.
   if (!listIsReadable()) throw new Error(`cannot check "${address}": the list at ${listPath()} could not be read`);
-  return load().find((e) => norm(e.address) === a) ?? null;
+  const entry = load().find((e) => mailboxKey(e.address) === mailboxKey(a));
+  const aside = entry ? undefined : setAsideList();
+  if (aside) {
+    throw new Error(
+      `cannot check "${address}": ${aside} is an older list that could not be read; move its addresses into ${listPath()}, then delete it`,
+    );
+  }
+  return entry ?? null;
 }

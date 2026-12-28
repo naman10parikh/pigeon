@@ -7,7 +7,7 @@
  * posture (O-20: ship for the future p=reject).
  */
 import type { DnsBundle, DnsFixture } from "./dns.js";
-import { spfLookupCount } from "./dns.js";
+import { spfLookupCount, spfOpenTerm, spfUnreadableTerm } from "./dns.js";
 
 export interface Finding {
   /** machine code, e.g. "spf-missing", "dmarc-unaligned", "spf-lookup-ceiling". */
@@ -25,7 +25,7 @@ export interface Readiness {
   dmarc: boolean;
   /** the load-bearing field — SPF/DKIM/DMARC present AND aligned with From: (not just present). */
   aligned: boolean;
-  /** ready = all three present AND aligned AND under the SPF lookup ceiling. */
+  /** ready = all three present AND aligned AND an SPF record that is readable, closed and under the lookup ceiling. */
   ready: boolean;
   findings: Finding[];
 }
@@ -186,6 +186,26 @@ export function judgeReadiness(
     });
   }
 
+  // A record that receivers cannot read, or that lets every server send, is not ready either.
+  const unreadable = spfUnreadableTerm(bundle.spf);
+  if (unreadable !== null) {
+    findings.push({
+      code: "spf-invalid",
+      severity: "error",
+      message: `SPF holds "${unreadable}", which is not a valid term → permerror for ALL mail. Correct or remove it.`,
+      ref: "OPINIONS O-09 (RFC 7208 §4.6)",
+    });
+  }
+  const open = spfOpenTerm(bundle.spf);
+  if (open !== null) {
+    findings.push({
+      code: "spf-open",
+      severity: "error",
+      message: `SPF holds "${open}", which lets any server send as ${bundle.domain}. End the record with ~all or -all.`,
+      ref: "OPINIONS O-09 (RFC 7208 §5.1)",
+    });
+  }
+
   // p=none posture (O-20: ship for the future p=reject, never treat p=none as done).
   const policy = dmarcPolicy(bundle.dmarc);
   if (policy === "none") {
@@ -199,8 +219,8 @@ export function judgeReadiness(
     });
   }
 
-  // ready iff all three present AND aligned AND no lookup ceiling breach.
-  const ready = spf && dkim && dmarc && aligned && lookups <= 10;
+  // ready iff all three present AND aligned AND no fault in the SPF record.
+  const ready = spf && dkim && dmarc && aligned && lookups <= 10 && unreadable === null && open === null;
   if (ready)
     findings.push({
       code: "ready",

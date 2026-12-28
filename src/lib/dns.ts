@@ -9,6 +9,7 @@
  */
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { isIPv4, isIPv6 } from "node:net";
 import { promisify } from "node:util";
 import { z } from "zod";
 
@@ -127,6 +128,28 @@ export async function resolveLive(
   }
 
   return { domain, spf, dkim, dmarc };
+}
+
+/** The first SPF term a receiver cannot read. One is enough for a permerror on all mail (RFC 7208 §4.6). */
+export function spfUnreadableTerm(spf: string | null): string | null {
+  const prefix = (text: string | undefined, max: number): boolean =>
+    text === undefined || (/^\d{1,3}$/.test(text) && Number(text) <= max);
+  const readable = (term: string): boolean => {
+    // A name with "=" is a modifier. Receivers skip the ones they do not know, but these two need a value.
+    if (/^[a-z][a-z0-9._-]*=/i.test(term)) return !/^(?:redirect|exp)=$/i.test(term);
+    const m = term.replace(/^[+\-~?]/, "");
+    const ip = /^ip([46]):([^/]+)(?:\/(.*))?$/i.exec(m);
+    if (ip) return ip[1] === "4" ? isIPv4(ip[2] ?? "") && prefix(ip[3], 32) : isIPv6(ip[2] ?? "") && prefix(ip[3], 128);
+    const host = /^(?:a|mx)(?::[^/\s]+)?(?:\/(\d+))?(?:\/\/(\d+))?$/i.exec(m);
+    if (host) return prefix(host[1], 32) && prefix(host[2], 128);
+    return /^(?:all|ptr|(?:include|exists|ptr):\S+)$/i.test(m);
+  };
+  return (spf ?? "").trim().split(/\s+/).slice(1).find((t) => !readable(t)) ?? null;
+}
+
+/** The SPF term that lets any server in the world send as this domain, if there is one. */
+export function spfOpenTerm(spf: string | null): string | null {
+  return (spf ?? "").split(/\s+/).find((t) => /^\+?(?:all|ip[46]:[^/]+\/0+)$/i.test(t)) ?? null;
 }
 
 /**

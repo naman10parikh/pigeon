@@ -61,6 +61,19 @@ describe("idempotency — exactly-once on a repeated key (O-13/PIT-15)", () => {
     expect(first.data.idempotencyKey).toBe(second.data.idempotencyKey);
   });
 
+  it("two calls at the same time with one key send once, and a failed send can be tried again", async () => {
+    const cache = new IdempotencyCache<string>();
+    let sends = 0;
+    const send = async (): Promise<string> => `mock_${++sends}`;
+    const both = await Promise.all([cache.runOnce("k", send), cache.runOnce("k", send)]);
+    expect(sends).toBe(1);
+    expect(both).toEqual([{ result: "mock_1", deduped: false }, { result: "mock_1", deduped: true }]);
+
+    await expect(cache.runOnce("k2", () => Promise.reject(new Error("network")))).rejects.toThrow("network");
+    expect(cache.has("k2")).toBe(false);
+    expect((await cache.runOnce("k2", send)).deduped).toBe(false);
+  });
+
   it("different content derives a different key → a genuine second send", async () => {
     const provider = new CountingProvider();
     const cache = new IdempotencyCache<SendResult>();
