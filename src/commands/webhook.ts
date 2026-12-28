@@ -24,18 +24,17 @@ export function computeSignature(rawPayload: string, secret: string): string {
   return createHmac("sha256", secret).update(rawPayload).digest("base64");
 }
 
-/** Extract the bounced/complained address + event type from a bounce/complaint payload. */
-function extractEvent(payload: unknown): { type: string; address: string | null } {
-  if (typeof payload !== "object" || payload === null) return { type: "unknown", address: null };
+/** Extract the bounced/complained addresses (`address` is the first) + event type from a bounce/complaint payload. */
+function extractEvent(payload: unknown): { type: string; address: string | null; addresses: string[] } {
+  if (typeof payload !== "object" || payload === null) return { type: "unknown", address: null, addresses: [] };
   const p = payload as Record<string, unknown>;
   const type = typeof p.type === "string" ? p.type : "unknown";
   // Resend shape: { type, data: { to: [...] | "addr", email } }
   const data = (p.data ?? {}) as Record<string, unknown>;
-  let address: string | null = null;
-  if (typeof data.email === "string") address = data.email;
-  else if (typeof data.to === "string") address = data.to;
-  else if (Array.isArray(data.to) && typeof data.to[0] === "string") address = data.to[0];
-  return { type, address };
+  // `to` is every recipient of the message and does not say which one bounced or complained, so keep them all.
+  const named: unknown[] = typeof data.email === "string" ? [data.email] : Array.isArray(data.to) ? data.to : [data.to];
+  const addresses = named.filter((a) => typeof a === "string");
+  return { type, address: addresses[0] ?? null, addresses };
 }
 
 export function runWebhookVerify(
@@ -92,12 +91,12 @@ export function runWebhookVerify(
   const event = extractEvent(parsed);
   let action = "verified";
   if (
-    event.address &&
+    event.addresses.length > 0 &&
     (event.type.includes("bounce") || event.type.includes("complaint") || event.type.includes("complained"))
   ) {
     const reason = event.type.includes("complaint") || event.type.includes("complained") ? "complaint" : "hard-bounce";
-    suppressAdd(event.address, reason);
-    action = `suppressed ${event.address} (${reason})`;
+    for (const address of event.addresses) suppressAdd(address, reason);
+    action = `suppressed ${event.addresses.join(", ")} (${reason})`;
   }
 
   const res = ok({ valid: true, action, event }, [

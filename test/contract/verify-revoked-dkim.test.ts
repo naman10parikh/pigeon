@@ -16,6 +16,12 @@ describe("revoked DKIM keys", () => {
     }
   });
 
+  it("a record without a p= tag of its own holds no key", () => {
+    for (const record of ["v=DKIM1; k=rsa", "v=DKIM1 k=rsa p=abc123"]) {
+      expect(judgeReadiness({ ...base, dkim: { google: record } }).ready).toBe(false);
+    }
+  });
+
   it("one live key next to a revoked one still counts", () => {
     const dkim = { google: "v=DKIM1; p=", s1: "v=DKIM1; k=rsa; p=abc123" };
     expect(judgeReadiness({ ...base, dkim }).ready).toBe(true);

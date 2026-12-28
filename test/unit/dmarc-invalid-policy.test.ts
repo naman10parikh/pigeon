@@ -12,7 +12,8 @@ const judge = (dmarc: string) =>
 
 describe("DMARC record without a valid policy", () => {
   it("is not ready", () => {
-    for (const record of ["v=DMARC1; p=rejct", "v=DMARC1; adkim=s", "v=DMARC1; sp=reject"]) {
+    const noSemicolon = ["v=DMARC1 p=reject", "v=DMARC1; p=reject rua=mailto:dmarc@example.com"];
+    for (const record of ["v=DMARC1; p=rejct", "v=DMARC1; adkim=s", "v=DMARC1; sp=reject", ...noSemicolon]) {
       const r = judge(record);
       expect(r.dmarc).toBe(false);
       expect(r.ready).toBe(false);
