@@ -169,7 +169,8 @@ function main(): void {
   process.stdin.on("end", () => {
     onLine(rest);
     // Let running calls reply and write their audit line before the exit.
-    void Promise.allSettled(pending).then(() => process.exit(0));
+    // Leave only once the last answer is sent: process.exit alone cuts one above 64 KB short.
+    void Promise.allSettled(pending).then(() => process.stdout.write("", () => process.exit(0)));
   });
 }
 
