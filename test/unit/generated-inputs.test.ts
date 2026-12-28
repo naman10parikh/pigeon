@@ -1,5 +1,6 @@
-/** Three rules that must hold for any input, tried on generated ones: `suppress`, `stream-check` and `verify` decide
+/** Rules that must hold for any input, tried on generated ones: `suppress`, `stream-check` and `verify` decide
  * what gets mailed. Seeded, so a failing input comes back. node:fs is memory, so logs/ is never touched. */
+import { domainToASCII } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const files = vi.hoisted(() => new Map<string, string>());
@@ -13,6 +14,8 @@ vi.mock("node:fs", () => {
     readFileSync: (p: string) => files.get(p) ?? "",
     writeFileSync: (p: string, data: string) => void files.set(p, data),
     appendFileSync: () => undefined,
+    copyFileSync: (from: string, to: string) => void files.set(to, files.get(from) ?? ""),
+    readdirSync: (dir: string) => [...files.keys()].filter((p) => p.startsWith(dir + "/")).map((p) => p.slice(dir.length + 1)),
   };
   return { ...fs, default: fs };
 });
@@ -73,6 +76,22 @@ const free = (): string => cased(pick(["ip4:192.0.2.1/24", "ip6:2001:db8::/32", 
 /** What stands between two tags of a DKIM or DMARC record. Only a semicolon ends a tag; dig may print it as "\\;". */
 const gap = (ok: boolean): string => (ok ? pick([";", "; ", " ; ", "\\; "]) : pick([" ", "  ", ", "]));
 
+/** The same mailbox as copied from a page, a mail link or a bounce: other spellings that reach the same person. */
+const HIDDEN = ["\u{200b}", "\u{feff}", "\u{200e}", "\u{2060}", "\u{ad}"];
+const respelled = (local: string, host: string): string => {
+  let s = pick([local, local.normalize("NFD")]) + "@" + pick([host, domainToASCII(host)]) + pick(["", "."]);
+  for (let n = below(3); n > 0; n--) {
+    const at = below(s.length + 1);
+    s = s.slice(0, at) + pick(HIDDEN) + s.slice(at);
+  }
+  s = cased(pick(["", "mailto:"]) + s);
+  return pick([s, `Ann <${s}>`]);
+};
+/** SPF terms a receiver cannot read, which fails SPF for every mail; then terms that let any server send. */
+const UNREADABLE = ["ipv4:192.0.2.1", "ip4:192.0.2", "ip4:192.0.2.1/33", "ip6:192.0.2.1", "ip6:2001:db8::/129"];
+const MISTYPED = ["include", "include:", "includes:_spf.example.com", "_spf.example.com", "all;", "-all.", "mx/33", "redirect="];
+const ANYONE = ["all", "+all", "ip4:0.0.0.0/0", "+ip6:::/0"];
+
 beforeEach(() => void (state = 1));
 
 describe("rules on generated inputs", () => {
@@ -114,6 +133,28 @@ describe("rules on generated inputs", () => {
       const dmarc = `v=DMARC1${a}p=${pick(["none", "reject"])}${b}${pick(["sp=none", "rua=mailto:d@example.com"])}`;
       const bundle = { domain: "example.com", spf, dkim: { s1: `v=DKIM1; k=rsa${c}p=abc` }, dmarc };
       holds(judgeReadiness(bundle).ready, lookups <= 10 && ends.every(Boolean), bundle);
+    }
+  });
+
+  it("suppress finds a mailbox under any spelling that reaches the same person (PIT-05)", () => {
+    for (let i = 0; i < RUNS; i++) {
+      files.clear();
+      const [local, host] = [pick(["ann", "josé", "bob.lee"]) + below(1e6), pick(["example.com", "例え.jp", "bücher.de"])];
+      const [add, same, other] = [respelled(local, host), respelled(local, host), respelled("x" + local, host)];
+      holds(say("add", add), "suppressed", add);
+      holds(say("check", same), "suppressed", [add, same]);
+      holds(say("check", other), "not suppressed", [add, other]);
+    }
+  });
+
+  it("verify is never ready on an SPF record that cannot be read or that lets any server send (PIT-07)", () => {
+    const dkim = { s1: "v=DKIM1; p=abc" };
+    for (let i = 0; i < RUNS; i++) {
+      const bad = below(3) === 0 ? [] : [cased(pick([...UNREADABLE, ...MISTYPED, ...ANYONE]))];
+      const good = [...some(below(4), paid), ...some(below(4), free), ...pick([[], ["x-note=hello"]])];
+      const spf = ["v=spf1", ...[...good, ...bad].sort(() => below(3) - 1), pick(["-all", "~all", "?all"])].join(" ");
+      const bundle = { domain: "example.com", spf, dkim, dmarc: "v=DMARC1; p=reject" };
+      holds(judgeReadiness(bundle).ready, bad.length === 0, spf);
     }
   });
 });

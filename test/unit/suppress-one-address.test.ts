@@ -19,6 +19,7 @@ vi.mock("node:fs", () => {
     readFileSync: (p: string) => files.get(p) ?? "",
     writeFileSync: (p: string, data: string) => void files.set(p, data),
     appendFileSync: () => undefined,
+    readdirSync: (dir: string) => [...files.keys()].filter((p) => p.startsWith(dir + "/")).map((p) => p.slice(dir.length + 1)),
   };
   return { ...fs, default: fs };
 });
@@ -63,6 +64,30 @@ describe("suppress takes exactly one address", () => {
     runSuppress("add", "ann@example.com", { reason: "complaint" });
     for (const [path, text] of files) files.set(path, text.replace("}\n]", "},\n]"));
     expect(() => runSuppress("check", "ann@example.com", {})).toThrow("could not be read");
+  });
+
+  it("does not call an address safe after an add started a new list beside a damaged one", () => {
+    runSuppress("add", "ann@example.com", { reason: "complaint" });
+    for (const [path, text] of files) files.set(path, text.replace("}\n]", "},\n]"));
+    runSuppress("add", "bob@example.com", {});
+    expect(runSuppress("check", "bob@example.com", {}).data.suppressed).toBe(true);
+    expect(() => runSuppress("check", "ann@example.com", {})).toThrow("unreadable-");
+    for (const path of [...files.keys()]) if (path.includes("unreadable-")) files.delete(path);
+    expect(runSuppress("check", "cat@example.com", {}).data.suppressed).toBe(false);
+  });
+
+  it("does not suppress for a signed bounce that is only transient, such as a full mailbox", () => {
+    const send = (bounce: unknown): unknown => {
+      files.clear();
+      const event = JSON.stringify({ type: "email.bounced", data: { to: ["ann@example.com"], bounce } });
+      const res = runWebhookVerify("resend", event, { secret: "test", signature: computeSignature(event, "test") });
+      expect(res.ok).toBe(true);
+      return runSuppress("check", "ann@example.com", {}).data.suppressed;
+    };
+    expect(send({ type: "Transient", subType: "MailboxFull" })).toBe(false);
+    for (const lasting of [{ type: "Permanent" }, { type: "Undetermined" }, { type: "hard" }, undefined, null]) {
+      expect(send(lasting)).toBe(true);
+    }
   });
 
   it("suppresses every recipient that a signed complaint names", () => {

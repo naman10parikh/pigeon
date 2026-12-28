@@ -18,6 +18,7 @@ vi.mock("node:fs", () => {
     copyFileSync: (from: string, to: string) => void files.set(to, files.get(from) ?? ""),
     readFileSync: (p: string) => files.get(p) ?? "",
     writeFileSync: (p: string, data: string) => void files.set(p, data),
+    readdirSync: () => [],
     appendFileSync: () => undefined,
   };
   return { ...fs, default: fs };

@@ -15,8 +15,9 @@ export interface SuppressOptions {
 
 /** One mailbox, bare or as "Name <addr>". A list would be stored as one entry that matches nobody. */
 function isOneAddress(address: string): boolean {
-  const bracketed = /^[^<>]*<([^<>]+)>$/.exec(address.trim());
-  return /^[^\s@<>,;]+@[^\s@<>,;]+$/.test((bracketed?.[1] ?? address).trim());
+  const seen = address.replace(/\p{Cf}/gu, ""); // characters nobody sees, copied along from a page
+  const bracketed = /^[^<>]*<([^<>]+)>$/.exec(seen.trim());
+  return /^[^\s@<>,;]+@[^\s@<>,;]+$/.test((bracketed?.[1] ?? seen).trim());
 }
 
 export function runSuppress(

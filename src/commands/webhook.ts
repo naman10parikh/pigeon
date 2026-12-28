@@ -25,8 +25,10 @@ export function computeSignature(rawPayload: string, secret: string): string {
 }
 
 /** Extract the bounced/complained addresses (`address` is the first) + event type from a bounce/complaint payload. */
-function extractEvent(payload: unknown): { type: string; address: string | null; addresses: string[] } {
-  if (typeof payload !== "object" || payload === null) return { type: "unknown", address: null, addresses: [] };
+function extractEvent(payload: unknown): { type: string; address: string | null; addresses: string[]; transient: boolean } {
+  if (typeof payload !== "object" || payload === null) {
+    return { type: "unknown", address: null, addresses: [], transient: false };
+  }
   const p = payload as Record<string, unknown>;
   const type = typeof p.type === "string" ? p.type : "unknown";
   // Resend shape: { type, data: { to: [...] | "addr", email } }
@@ -34,7 +36,10 @@ function extractEvent(payload: unknown): { type: string; address: string | null;
   // `to` is every recipient of the message and does not say which one bounced or complained, so keep them all.
   const named: unknown[] = typeof data.email === "string" ? [data.email] : Array.isArray(data.to) ? data.to : [data.to];
   const addresses = named.filter((a) => typeof a === "string");
-  return { type, address: addresses[0] ?? null, addresses };
+  // Resend marks a bounce that may pass, such as a full mailbox, as Transient. Any other kind counts as lasting.
+  const bounce = (data.bounce ?? {}) as Record<string, unknown>;
+  const transient = type.includes("bounce") && /^transient$/i.test(String(bounce.type));
+  return { type, address: addresses[0] ?? null, addresses, transient };
 }
 
 export function runWebhookVerify(
@@ -90,7 +95,9 @@ export function runWebhookVerify(
   }
   const event = extractEvent(parsed);
   let action = "verified";
-  if (
+  if (event.transient) {
+    action = `not suppressed: a transient bounce of ${event.addresses.join(", ")}, which may work again`;
+  } else if (
     event.addresses.length > 0 &&
     (event.type.includes("bounce") || event.type.includes("complaint") || event.type.includes("complained"))
   ) {

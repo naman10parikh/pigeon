@@ -25,7 +25,7 @@ pigeon lint <template-path|->          # static-analyze email HTML for Gmail/Out
 pigeon stream-check <tag> <provider>   # transactional|marketing|cold × provider → ALLOW or HARD-REFUSE (O-02 guardrail)
 pigeon unsubscribe gen [--stream marketing]  # emit RFC-8058 one-click config: POST-only, opaque IDs, DKIM h= list (JTBD-6)
 pigeon warmup plan [--domain <d>] [--target <vol>]  # author a control-loop ramp (watch 421/450, hold on deferral) (JTBD-5)
-pigeon suppress add|check <addr>       # cross-provider hard-bounce/complaint suppression list (JTBD-4, PIT-05). send-test does not read it: run `suppress check` before a real send and read its output, because it exits 0 even for a suppressed address
+pigeon suppress add|check <addr>       # cross-provider hard-bounce/complaint suppression list (JTBD-4, PIT-05). send-test does not read it: run `suppress check` before a real send and read its output, because it exits 0 even for a suppressed address. It exits 1 while a list it could not read stands beside the current one
 pigeon webhook verify <provider> <payload>  # check an HMAC of the raw body, then suppress (JTBD-4). It reads no svix-id or svix-timestamp, so do not rely on it for live Resend webhooks
 pigeon ses-narrative [--domain <d>]    # author the SES production-access narrative from implemented handling (JTBD-7)
 pigeon migrate plan <from> <to>        # the safe-migration runbook: export-logs-first, re-verify, warm-from-zero (JTBD-8)
