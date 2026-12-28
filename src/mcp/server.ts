@@ -25,7 +25,6 @@
  * delegates to the Cluster-B `runX` lib (one engine, two faces — Karpathy), which
  * also keeps the §10 audit trail intact for MCP-initiated sends.
  */
-import { createInterface } from "node:readline";
 import { TOOL_DESCRIPTORS, callTool } from "./tools.js";
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -138,9 +137,8 @@ function main(): void {
     process.stdout.write(`${SERVER_VERSION}\n`);
     return;
   }
-  const rl = createInterface({ input: process.stdin, terminal: false });
   const pending = new Set<Promise<void>>();
-  rl.on("line", (line) => {
+  const onLine = (line: string): void => {
     const trimmed = line.trim();
     if (trimmed.length === 0) return;
     let req: JsonRpcRequest;
@@ -159,9 +157,20 @@ function main(): void {
       })
       .finally(() => pending.delete(job));
     pending.add(job);
+  };
+  // Not node:readline: it also ends a line at U+2028 and U+2029, which JSON allows inside a text.
+  let rest = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk: string) => {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop() ?? "";
+    lines.forEach(onLine);
   });
-  // Let running calls reply and write their audit line before the exit.
-  rl.on("close", () => void Promise.allSettled(pending).then(() => process.exit(0)));
+  process.stdin.on("end", () => {
+    onLine(rest);
+    // Let running calls reply and write their audit line before the exit.
+    void Promise.allSettled(pending).then(() => process.exit(0));
+  });
 }
 
 main();
