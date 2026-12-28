@@ -17,7 +17,12 @@ export type Stream = (typeof STREAMS)[number];
  * cold/unsolicited/bulk-to-unverified and suspend the whole account on detection.
  */
 const TRANSACTIONAL_ONLY = new Set(["postmark", "mailgun", "resend", "resend-transactional", "ses-transactional"]);
-const PERMISSIVE = new Set(["sendgrid", "mailgun-bulk", "ses", "amazonses"]);
+const PERMISSIVE = new Set(["sendgrid", "mailgun-bulk", "ses", "aws-ses", "amazon-ses", "amazonses"]);
+
+/** One spelling per provider: "AWS SES", "aws_ses" and "aws-ses" are the same. */
+function providerKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[\s_]+/g, "-");
+}
 
 export interface StreamDecision {
   allowed: boolean;
@@ -39,11 +44,12 @@ export function parseStream(raw: string): Stream {
 
 /**
  * The decision rule. `cold`/`marketing` → a transactional-only provider is a HARD-REFUSE
- * (allowed:false). Everything else is allowed (with guidance where relevant).
+ * (allowed:false), and so is a provider pigeon does not know: it may be transactional-only. Everything
+ * else is allowed (with guidance where relevant).
  */
 export function checkStream(rawStream: string, rawProvider: string): StreamDecision {
   const stream = parseStream(rawStream);
-  const provider = rawProvider.trim().toLowerCase();
+  const provider = providerKey(rawProvider);
 
   if ((stream === "cold" || stream === "marketing") && TRANSACTIONAL_ONLY.has(provider)) {
     return {
@@ -56,6 +62,19 @@ export function checkStream(rawStream: string, rawProvider: string): StreamDecis
         "included — within days of detecting cold/bulk. Send cold/marketing through a permissive " +
         "provider on a SEPARATE domain (e.g. sendgrid / ses on news.<domain>); keep transactional here.",
       ref: "OPINIONS O-02 / SCN-05 / PIT-02 (absolute guardrail)",
+    };
+  }
+
+  if (stream !== "transactional" && !PERMISSIVE.has(provider)) {
+    return {
+      allowed: false,
+      stream,
+      provider,
+      reason:
+        `REFUSE: pigeon does not know whether "${provider}" permits "${stream}" mail, and a transactional-only ` +
+        "provider suspends the WHOLE account for it. Read its acceptable-use policy first. Known to permit it: " +
+        `${[...PERMISSIVE].join(", ")}.`,
+      ref: "OPINIONS O-02 / SCN-05 (move it to a provider that permits it)",
     };
   }
 
@@ -77,10 +96,10 @@ export function checkStream(rawStream: string, rawProvider: string): StreamDecis
 
 /** Is this provider transactional-only? (used by the hook + doctor.) */
 export function isTransactionalOnly(provider: string): boolean {
-  return TRANSACTIONAL_ONLY.has(provider.trim().toLowerCase());
+  return TRANSACTIONAL_ONLY.has(providerKey(provider));
 }
 
 /** Known permissive providers (for guidance/messaging). */
 export function isPermissive(provider: string): boolean {
-  return PERMISSIVE.has(provider.trim().toLowerCase());
+  return PERMISSIVE.has(providerKey(provider));
 }

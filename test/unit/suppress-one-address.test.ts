@@ -24,6 +24,7 @@ vi.mock("node:fs", () => {
 });
 
 import { runSuppress } from "../../src/commands/suppress.js";
+import { computeSignature, runWebhookVerify } from "../../src/commands/webhook.js";
 
 describe("suppress takes exactly one address", () => {
   beforeEach(() => files.clear());
@@ -46,5 +47,28 @@ describe("suppress takes exactly one address", () => {
     expect(runSuppress("add", " a@example.com ", {}).ok).toBe(true);
     expect(runSuppress("add", "Doe, Ann <ann@example.com>", {}).ok).toBe(true);
     expect(runSuppress("check", "ann@example.com", {}).data.suppressed).toBe(true);
+  });
+
+  it("refuses a bare address followed by a named one, which hid that the first is suppressed", () => {
+    runSuppress("add", "ann@example.com", { reason: "complaint" });
+    expect(() => runSuppress("check", "ann@example.com, Bob <bob@example.com>", {})).toThrow("exactly one");
+    expect(() => runSuppress("add", "cat@example.com\nBob <bob@example.com>", {})).toThrow("exactly one");
+  });
+
+  it("takes a quoted company name that holds an @ and a comma", () => {
+    expect(runSuppress("add", '"Sales @ Acme, Inc." <sales@example.com>', {}).data.address).toBe("sales@example.com");
+  });
+
+  it("does not call an address safe when the list was damaged by hand", () => {
+    runSuppress("add", "ann@example.com", { reason: "complaint" });
+    for (const [path, text] of files) files.set(path, text.replace("}\n]", "},\n]"));
+    expect(() => runSuppress("check", "ann@example.com", {})).toThrow("could not be read");
+  });
+
+  it("suppresses every recipient that a signed complaint names", () => {
+    const event = JSON.stringify({ type: "email.complained", data: { to: ["ann@example.com", "bob@example.com"] } });
+    runWebhookVerify("resend", event, { secret: "test", signature: computeSignature(event, "test") });
+    expect(runSuppress("check", "ann@example.com", {}).data.suppressed).toBe(true);
+    expect(runSuppress("check", "bob@example.com", {}).data.suppressed).toBe(true);
   });
 });

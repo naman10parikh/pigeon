@@ -143,8 +143,10 @@ export function spfLookupCount(spf: string | null): number {
     if (
       m.startsWith("include:") ||
       m.startsWith("a:") ||
+      m.startsWith("a/") ||
       m === "a" ||
       m.startsWith("mx:") ||
+      m.startsWith("mx/") ||
       m === "mx" ||
       m.startsWith("ptr") ||
       m.startsWith("exists:") ||

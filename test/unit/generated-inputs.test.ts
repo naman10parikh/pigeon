@@ -1,0 +1,119 @@
+/** Three rules that must hold for any input, tried on generated ones: `suppress`, `stream-check` and `verify` decide
+ * what gets mailed. Seeded, so a failing input comes back. node:fs is memory, so logs/ is never touched. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const files = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("node:fs", () => {
+  const fs = {
+    existsSync: (p: string) => files.has(p),
+    mkdirSync: () => undefined,
+    rmdirSync: () => undefined,
+    renameSync: (from: string, to: string) => void (files.set(to, files.get(from) ?? ""), files.delete(from)),
+    readFileSync: (p: string) => files.get(p) ?? "",
+    writeFileSync: (p: string, data: string) => void files.set(p, data),
+    appendFileSync: () => undefined,
+  };
+  return { ...fs, default: fs };
+});
+
+import { runSuppress } from "../../src/commands/suppress.js";
+import { judgeReadiness } from "../../src/lib/alignment.js";
+import { spfLookupCount } from "../../src/lib/dns.js";
+import { checkStream } from "../../src/lib/stream-policy.js";
+
+const RUNS = 1000;
+let state = 1;
+/** A whole number from 0 to n - 1 (mulberry32). */
+const below = (n: number): number => {
+  state = (state + 0x6d2b79f5) | 0;
+  let t = Math.imul(state ^ (state >>> 15), 1 | state);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) % n;
+};
+const pick = <T,>(xs: readonly T[]): T => xs[below(xs.length)] as T;
+const some = <T,>(n: number, make: () => T): T[] => Array.from({ length: n }, make);
+/** On a break, print the input. Comparing first keeps thousands of passing checks fast. */
+const holds = (got: unknown, want: unknown, input: unknown): void => {
+  if (got !== want) expect(got, `input: ${JSON.stringify(input)}`).toBe(want);
+};
+const cased = (s: string): string => pick([s, s.toUpperCase(), s.slice(0, 1).toUpperCase() + s.slice(1)]);
+
+/** What the caller learns: "suppressed", "not suppressed", or "refused" (a failed result or an error). */
+const say = (op: string, text: string): string => {
+  try {
+    const res = runSuppress(op, text, {});
+    return !res.ok ? "refused" : res.data.suppressed ? "suppressed" : "not suppressed";
+  } catch {
+    return "refused";
+  }
+};
+const LOCALS = ["ann", "bob.lee", "eve+news", "o'brien", "γιωργος", "用户", "😀", "0", "n".repeat(400)];
+const mailbox = (): string => pick(LOCALS) + below(1e6) + pick(["@example.com", "@a.example.co.uk", "@例え.jp"]);
+const NAMES = ["", "Ann", "Lee, Ann", '"Lee, Ann"', '"Sales @ Acme, Inc."', '"x@y.com; z@w.com"', '"A \\"B\\""', "😀"];
+/** One mailbox the way people and mail programs write it: bare or named, any case, spaces around it. */
+const written = (box: string): string =>
+  pick(["", " ", "\n"]) + pick([cased(box), `${pick(NAMES)} <${cased(box)}>`]) + pick(["", " "]);
+/** The list file after a bad edit or a cut-off copy. */
+const damaged = (s: string): string =>
+  pick([s.slice(0, below(s.length)), s.replace("}\n]", "},\n]"), `{"all":${s}}`, "", "7", "[null]", '["a@b.c"]']);
+/** Known to permit cold and marketing mail; then the transactional-only ones and names pigeon does not know. */
+const PERMITS = ["sendgrid", "ses", "aws ses", "amazon ses", "mailgun bulk"];
+const OTHERS = ["postmark", "mailgun", "resend", "resend transactional", "ses transactional", "zeptomail", "", "用户"];
+const spelled = (s: string): string =>
+  pick(["", " "]) + cased(s.replaceAll(" ", pick([" ", "_", "-", "  "]))) + pick(["", "\n"]);
+const twisted = (s: string): string => pick([s, s + ".com", s + "app", s.slice(0, -1), s.repeat(500)]);
+const host = (): string => pick([":example.com", ":%{i}._spf.%{d}", ":_spf.google.com"]);
+const cidr = (): string => pick(["", "/24", "//64", "/24//64"]);
+/** One SPF term that costs a DNS lookup (RFC 7208 section 4.6.4), and one that is free. */
+const term = (own: string): string =>
+  pick(["include" + host(), "exists" + host(), "a" + own + cidr(), "mx" + own + cidr(), "ptr" + own]);
+const paid = (): string => pick(["", "+", "-", "~", "?"]) + cased(term(pick(["", host()])));
+const free = (): string => cased(pick(["ip4:192.0.2.1/24", "ip6:2001:db8::/32", "exp=mx.example.com"]));
+/** What stands between two tags of a DKIM or DMARC record. Only a semicolon ends a tag; dig may print it as "\\;". */
+const gap = (ok: boolean): string => (ok ? pick([";", "; ", " ; ", "\\; "]) : pick([" ", "  ", ", "]));
+
+beforeEach(() => void (state = 1));
+
+describe("rules on generated inputs", () => {
+  it("suppress never calls a suppressed address safe, and refuses a text that names several (PIT-05)", () => {
+    for (let i = 0; i < RUNS; i++) {
+      files.clear();
+      const box = mailbox();
+      const [add, same, other] = [written(box), written(box), written("x" + box)];
+      holds(say("add", add), "suppressed", add);
+      holds(say("check", same), "suppressed", same);
+      holds(say("check", other), "not suppressed", other);
+      const several = [box, ...some(1 + below(4), () => pick([box, mailbox()]))].map(written);
+      const text = several.join(pick([", ", ",", "; ", "\n"]));
+      holds(say(pick(["add", "check"]), text), "refused", text);
+      for (const [path, list] of files) files.set(path, damaged(list));
+      holds(say("check", box) === "not suppressed", false, [...files]);
+    }
+  });
+
+  it("cold and marketing mail goes only through a provider known to permit it (O-02, SCN-05)", () => {
+    for (let i = 0; i < RUNS; i++) {
+      const permits = below(2) === 0;
+      const provider = permits ? spelled(pick(PERMITS)) : spelled(twisted(pick(OTHERS)));
+      holds(checkStream(spelled(pick(["cold", "marketing"])), provider).allowed, permits, provider);
+      holds(checkStream(spelled("transactional"), provider).allowed, true, provider);
+    }
+  });
+
+  it("verify is ready only with at most ten SPF lookups and tags that end where they must (PIT-07, O-10)", () => {
+    for (let i = 0; i < RUNS; i++) {
+      const n = pick([below(13), below(13), 40]);
+      const end = pick(["-all", "~all", "redirect=_spf.example.com"]);
+      const lookups = n + (end.startsWith("redirect") ? 1 : 0);
+      const terms = [...some(n, paid), ...some(below(5), free)].sort(() => below(3) - 1);
+      const spf = ["v=spf1", ...terms, end].join(pick([" ", "  "]));
+      holds(spfLookupCount(spf), lookups, spf);
+      const ends = some(3, () => below(5) > 0);
+      const [a, b, c] = ends.map(gap);
+      const dmarc = `v=DMARC1${a}p=${pick(["none", "reject"])}${b}${pick(["sp=none", "rua=mailto:d@example.com"])}`;
+      const bundle = { domain: "example.com", spf, dkim: { s1: `v=DKIM1; k=rsa${c}p=abc` }, dmarc };
+      holds(judgeReadiness(bundle).ready, lookups <= 10 && ends.every(Boolean), bundle);
+    }
+  });
+});

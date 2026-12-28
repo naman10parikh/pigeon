@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { checkStream, parseStream, isTransactionalOnly, isPermissive, STREAMS } from "../../src/lib/stream-policy.js";
 import { encodeSubscriberId, decodeSubscriberId, signUnsubToken, verifyUnsubToken } from "../../src/lib/opaque-id.js";
 import { lintHtml, hasBlockingHazard } from "../../src/lib/render-hazards.js";
+import { spfLookupCount } from "../../src/lib/dns.js";
 import { runSendTest } from "../../src/commands/send-test.js";
 
 describe("stream-policy — the HARD-REFUSE truth table (O-02/SCN-05/PIT-02)", () => {
@@ -33,6 +34,15 @@ describe("stream-policy — the HARD-REFUSE truth table (O-02/SCN-05/PIT-02)", (
     expect(checkStream("marketing", "mailgun-bulk").allowed).toBe(true);
   });
 
+  it("REFUSES cold/marketing → a provider it does not know, and never calls it permissive", () => {
+    for (const p of ["ses_transactional", "Resend Transactional", "postmarkapp.com", "zeptomail", ""]) {
+      expect(checkStream("cold", p).allowed).toBe(false);
+      expect(checkStream("marketing", p).allowed).toBe(false);
+      expect(checkStream("transactional", p).allowed).toBe(true);
+    }
+    expect(checkStream("marketing", "AWS SES").allowed).toBe(true);
+  });
+
   it("is case/whitespace-insensitive on provider + stream", () => {
     expect(checkStream("  COLD ", "  ReSeNd ").allowed).toBe(false);
   });
@@ -47,6 +57,12 @@ describe("stream-policy — the HARD-REFUSE truth table (O-02/SCN-05/PIT-02)", (
     expect(isTransactionalOnly("sendgrid")).toBe(false);
     expect(isPermissive("sendgrid")).toBe(true);
     expect(isPermissive("postmark")).toBe(false);
+  });
+});
+
+describe("spfLookupCount (SCN-03/PIT-07)", () => {
+  it("counts a and mx that carry only an address range", () => {
+    expect(spfLookupCount("v=spf1 a/24 mx/24 mx//64 ip4:192.0.2.0/24 -all")).toBe(3);
   });
 });
 

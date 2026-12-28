@@ -29,19 +29,25 @@ function load(): SuppressionEntry[] {
     const parsed: unknown = JSON.parse(readFileSync(p, "utf8"));
     return Array.isArray(parsed) ? (parsed as SuppressionEntry[]) : [];
   } catch {
-    return []; // corrupt list → start clean rather than crash a send-blocking check
+    return []; // corrupt list → an add starts a new one (a check never gets here)
+  }
+}
+
+/** False when the file is there but is not a JSON list. */
+function listIsReadable(): boolean {
+  const p = listPath();
+  if (!existsSync(p)) return true;
+  try {
+    return Array.isArray(JSON.parse(readFileSync(p, "utf8")));
+  } catch {
+    return false; // not JSON
   }
 }
 
 /** An add rewrites the file, so first keep a copy of a list load() could not read: its addresses must not be lost. */
 function keepUnreadableList(): void {
+  if (listIsReadable()) return;
   const p = listPath();
-  if (!existsSync(p)) return;
-  try {
-    if (Array.isArray(JSON.parse(readFileSync(p, "utf8")))) return;
-  } catch {
-    // not JSON: keep it below
-  }
   const kept = `${p}.unreadable-${Date.now()}`;
   copyFileSync(p, kept);
   process.stderr.write(`pigeon: the suppression list could not be read; the old file is kept at ${kept}\n`);
@@ -86,6 +92,18 @@ function norm(addr: string): string {
   return (bracketed?.[1] ?? addr).trim().toLowerCase();
 }
 
+/** The one mailbox a text names. Throws on none or several: an answer about one would pass over the rest. */
+function oneAddress(text: string): string {
+  const a = norm(text);
+  // norm() keeps only the last address of "a@x.com, Bob <b@x.com>", so look for a separator in the raw text too.
+  // Inside a quoted name it separates nothing: "Sales @ Acme, Inc." <sales@acme.com> is one mailbox.
+  const raw = text.replace(/"(?:\\.|[^"\\])*"/g, (name) => name.replace(/[,;\n]/g, " "));
+  if (!/^[^@\s,;]+@[^@\s,;]+$/.test(a) || /@[^,;\n]*[,;\n][^@]*@/.test(raw)) {
+    throw new Error(`give exactly one email address, got "${text}"`);
+  }
+  return a;
+}
+
 /** Add an address to the suppression list (idempotent on the address). Returns the entry. */
 export function suppressAdd(
   address: string,
@@ -98,14 +116,9 @@ function addEntry(
   address: string,
   reason: SuppressionEntry["reason"] = "manual",
 ): SuppressionEntry {
-  const a = norm(address);
+  const a = oneAddress(address);
   keepUnreadableList();
   const entries = load();
-  // Saying "suppressed" for a list of addresses, or for none, would protect nobody. The raw text is
-  // checked too, because norm() keeps only the last address of "Ann <a@x.com>, Bob <b@x.com>".
-  if (!/^[^@\s,;]+@[^@\s,;]+$/.test(a) || /@[^,;]*[,;][^@]*@/.test(address)) {
-    throw new Error(`cannot suppress "${address}": give exactly one email address`);
-  }
   const existing = entries.find((e) => norm(e.address) === a);
   if (existing) return existing;
   const entry: SuppressionEntry = { address: a, reason, at: new Date().toISOString() };
@@ -116,12 +129,13 @@ function addEntry(
 
 /** Is this address suppressed? (the never-resend gate.) */
 export function isSuppressed(address: string): boolean {
-  const a = norm(address);
-  return load().some((e) => norm(e.address) === a);
+  return suppressCheck(address) !== null;
 }
 
 /** Look up a suppression entry (or null). */
 export function suppressCheck(address: string): SuppressionEntry | null {
-  const a = norm(address);
+  const a = oneAddress(address);
+  // Read as empty, a damaged list would call every bounced or complaining address safe to mail.
+  if (!listIsReadable()) throw new Error(`cannot check "${address}": the list at ${listPath()} could not be read`);
   return load().find((e) => norm(e.address) === a) ?? null;
 }

@@ -32,16 +32,18 @@ export interface Readiness {
 
 /** Parse a DMARC record's policy (p=) — "none" | "quarantine" | "reject" | null. */
 function dmarcPolicy(dmarc: string | null): string | null {
-  if (!dmarc) return null;
-  const m = dmarc.match(/\bp\s*=\s*(none|quarantine|reject)\b/i);
+  // A tag ends only at a semicolon, which some dig versions print as "\;". Without one, "v=DMARC1 p=reject" is no
+  // DMARC record at all, and "p=reject rua=..." is no valid policy (RFC 7489 §6.3).
+  if (!dmarc || !/^\s*v\s*=\s*DMARC1\s*\\?(?:;|$)/i.test(dmarc)) return null;
+  const m = dmarc.match(/;\s*p\s*=\s*(none|quarantine|reject)\s*\\?(?:;|$)/i);
   if (m && m[1]) return m[1].toLowerCase();
   // RFC 7489 §6.6.3: with no valid p=, a record with rua= acts as p=none; without rua= it is ignored.
-  return /\brua\s*=\s*mailto:/i.test(dmarc) ? "none" : null;
+  return /;\s*rua\s*=\s*mailto:/i.test(dmarc) ? "none" : null;
 }
 
-/** True if any selector holds a live key. An empty p= tag means the key is revoked (RFC 6376 §3.6.1). */
+/** True if any selector holds a live key: a p= tag with a value. An empty one means revoked (RFC 6376 §3.6.1). */
 function hasLiveDkimKey(dkim: Record<string, string>): boolean {
-  return Object.values(dkim).some((r) => !/(?:^|;)\s*p\s*=\s*\\?(?:;|$)/i.test(r));
+  return Object.values(dkim).some((r) => /(?:^|;)\s*p\s*=\s*[^\s;\\]/i.test(r));
 }
 
 /** Parse DMARC alignment mode for a tag (adkim / aspf): "s" (strict) | "r" (relaxed, default). */
