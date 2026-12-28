@@ -4,7 +4,7 @@
  * Zero-dep (node:http + node:fs). Warm-black Energy design (G29) in styles.css.
  */
 import { createServer } from "node:http";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAsk } from "../commands/ask.js";
@@ -42,11 +42,19 @@ function goldenTasks(): unknown[] {
 export function startCockpit(port = 7791): import("node:http").Server {
   const server = createServer((req, res) => {
     // A web page can point its own name at 127.0.0.1 and read the run log, so answer local names only.
-    const host = (req.headers.host || "").replace(/:\d+$/, "").toLowerCase();
-    if (host !== "localhost" && host !== "127.0.0.1") return send(res, 403, "forbidden", "text/plain");
+    const { host = "", origin, "sec-fetch-site": site = "none" } = req.headers;
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) return send(res, 403, "forbidden", "text/plain");
 
-    const url = new URL(req.url || "/", `http://localhost:${port}`);
-    const path = url.pathname;
+    let path: string;
+    try {
+      path = new URL(req.url || "/", `http://localhost:${port}`).pathname;
+    } catch {
+      return send(res, 400, "bad request path", "text/plain"); // such as "GET //": uncaught, it would end the server
+    }
+
+    // A page of another site can send requests here as well. It may link to the cockpit itself, nothing more.
+    const foreign = (origin !== undefined && origin !== `http://${host}`) || (site !== "same-origin" && site !== "none");
+    if (foreign && (path.startsWith("/api/") || (req.method !== "GET" && req.method !== "HEAD"))) return send(res, 403, "forbidden", "text/plain");
 
     if (path === "/api/runs") return send(res, 200, JSON.stringify(tailRuns()));
     if (path === "/api/brain") return send(res, 200, JSON.stringify(brainFiles()));
@@ -67,7 +75,7 @@ export function startCockpit(port = 7791): import("node:http").Server {
     // static
     const rel = path === "/" ? "index.html" : path.replace(/^\/+/, "");
     const file = join(pubDir, rel);
-    if (!file.startsWith(pubDir) || !existsSync(file)) return send(res, 404, "not found", "text/plain");
+    if (!file.startsWith(pubDir) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, "not found", "text/plain");
     const ext = rel.slice(rel.lastIndexOf("."));
     send(res, 200, readFileSync(file), types[ext] || "application/octet-stream");
   });

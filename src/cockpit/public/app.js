@@ -1,6 +1,6 @@
 // pigeon cockpit SPA — vanilla JS, four views, all real data from the /api/* endpoints.
 const app = document.getElementById("app");
-const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function getJSON(u, opts) { const r = await fetch(u, opts); return r.json(); }
 
