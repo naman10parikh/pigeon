@@ -57,7 +57,7 @@ export const TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
   {
     name: "pigeon.verify",
     description:
-      "dig SPF/DKIM/DMARC out-of-band AND check DMARC ALIGNMENT with the From: (never trusts a provider's cached 'verified' flag — O-11/O-10/SCN-02). Returns { spf, dkim, dmarc, aligned, ready, findings[] }. ready=true iff all three present AND aligned AND under the 10-lookup SPF ceiling.",
+      "dig SPF/DKIM/DMARC out-of-band AND check DMARC ALIGNMENT with the From: (never trusts a provider's cached 'verified' flag — O-11/O-10/SCN-02). Returns { spf, dkim, dmarc, aligned, ready, findings[] }. ready=true iff all three present AND aligned AND the SPF record itself has no fault: readable, read to its end, closed, under the 10-lookup ceiling (records it includes are not opened).",
     inputSchema: {
       type: "object",
       properties: { domain: STR, dnsFixture: STR, from: STR },
@@ -66,7 +66,7 @@ export const TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
   {
     name: "pigeon.send_test",
     description:
-      "Render a React-Email template and send it through Resend with a default idempotency key (THE acceptance bar half 2). With RESEND_API_KEY set this is a REAL send to `to`, and testMode changes nothing: use only delivered@resend.dev or bounced@resend.dev. Without a key it returns a stub and sends nothing. Returns { id, accepted, idempotencyKey, testMode, deduped }. Respects the O-02 HARD-REFUSE stream guardrail even in test mode.",
+      "Render a React-Email template and send it through Resend with a default idempotency key (THE acceptance bar half 2). With RESEND_API_KEY set this is a REAL send to `to`, and testMode changes nothing: use only delivered@resend.dev or bounced@resend.dev. Without a key it returns a stub and sends nothing. Refuses an address on the suppression list. Returns { id, accepted, idempotencyKey, testMode, deduped }. Respects the O-02 HARD-REFUSE stream guardrail even in test mode.",
     inputSchema: {
       type: "object",
       properties: {
@@ -119,7 +119,7 @@ export const TOOL_DESCRIPTORS: readonly ToolDescriptor[] = [
   {
     name: "pigeon.suppress",
     description:
-      "Cross-provider hard-bounce/complaint suppression list — add or check an address; send_test does not read this list, so check it before a real send (PIT-05, the AUP-threshold guardrail). Returns { suppressed, entry }.",
+      "Cross-provider hard-bounce/complaint suppression list — add or check an address. send_test refuses one on this list; your own sender does not know it, so check before a real send (PIT-05, the AUP-threshold guardrail). Returns { suppressed, entry }.",
     inputSchema: {
       type: "object",
       properties: { op: STR, address: STR, reason: STR },

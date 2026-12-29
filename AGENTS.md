@@ -16,7 +16,7 @@ version-specific gotchas (PIT-01..PIT-26).
 ## CLI verbs (`inbound`, `doctor` and `serve` are CLI only; every other verb has an MCP tool)
 
 ```
-pigeon verify <domain>                 # dig SPF/DKIM/DMARC + ALIGNMENT out-of-band; never trust the provider flag (O-11, JTBD-1)
+pigeon verify <domain>                 # dig SPF/DKIM/DMARC + ALIGNMENT out-of-band; never trust the provider flag (O-11, JTBD-1). It judges the SPF record's own text, not the records its include: and redirect= name
 pigeon send-test [--provider resend]   # send the `welcome` template with an idempotency key (THE bar). No RESEND_API_KEY: a stub, nothing is sent
         [--template welcome] [--to <addr>] [--stream <tag>] [--test-mode]
         # With a key this is a REAL send to --to. --test-mode changes nothing: use only delivered@resend.dev or bounced@resend.dev
@@ -25,8 +25,8 @@ pigeon lint <template-path|->          # static-analyze email HTML for Gmail/Out
 pigeon stream-check <tag> <provider>   # transactional|marketing|cold × provider → ALLOW or HARD-REFUSE (O-02 guardrail)
 pigeon unsubscribe gen [--stream marketing]  # emit RFC-8058 one-click config: POST-only, opaque IDs, DKIM h= list (JTBD-6)
 pigeon warmup plan [--domain <d>] [--target <vol>]  # author a control-loop ramp (watch 421/450, hold on deferral) (JTBD-5)
-pigeon suppress add|check <addr>       # cross-provider hard-bounce/complaint suppression list (JTBD-4, PIT-05). send-test does not read it: run `suppress check` before a real send and read its output, because it exits 0 even for a suppressed address. It exits 1 while a list it could not read stands beside the current one
-pigeon webhook verify <provider> <payload>  # check an HMAC of the raw body, then suppress (JTBD-4). It reads no svix-id or svix-timestamp, so do not rely on it for live Resend webhooks
+pigeon suppress add|check <addr>       # cross-provider hard-bounce/complaint suppression list (JTBD-4, PIT-05). The list is a file in this copy of pigeon: another clone, or npx, has its own. send-test refuses an address on it. Before a send of your own, run `suppress check` and read its output, because it exits 0 even for a suppressed address. It exits 1 for a text it cannot read as one address, and while a list it could not read stands beside the current one
+pigeon webhook verify <provider> <payload>  # check an HMAC of the raw body, then suppress (JTBD-4). It reads no svix-id or svix-timestamp, so do not rely on it for live Resend webhooks. It knows only Resend's payload: another provider's complaint answers "verified" and suppresses nobody
 pigeon ses-narrative [--domain <d>]    # author the SES production-access narrative from implemented handling (JTBD-7)
 pigeon migrate plan <from> <to>        # the safe-migration runbook: export-logs-first, re-verify, warm-from-zero (JTBD-8)
 pigeon notify <channels> [--provider novu] [--dry-run]  # multi-channel fan-out email+push+SMS+in-app; Novu sending not built yet, so it exits 1 unless --dry-run

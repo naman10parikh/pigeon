@@ -46,13 +46,14 @@ The main flow checks a sending domain: `pigeon verify example.com`.
 3. Otherwise `resolveLive` in [src/lib/dns.ts](../src/lib/dns.ts) runs `dig` for the domain's SPF record and its `_dmarc` record.
 4. It also looks up DKIM keys under six common selectors, such as `resend` and `google`. A missing record counts as absent, not as an error.
 5. `judgeReadiness` in [src/lib/alignment.ts](../src/lib/alignment.ts) checks that SPF, DKIM and DMARC exist and that they align with the visible From domain.
-6. It also flags an SPF record that needs more than ten DNS lookups, and a DMARC policy of `p=none`. Pass `--from` to check a different From domain.
-7. Pigeon prints each finding with its severity, its code and the brain note behind it, or JSON with `--json`.
-8. `logRun` in [src/lib/log.ts](../src/lib/log.ts) appends the verb, the outcome and the duration to `logs/runs.jsonl`.
-9. The command exits 0 only when all three records exist and align.
+6. It also flags an SPF record that needs more than ten DNS lookups, that receivers cannot read or stop reading halfway, or that lets the whole internet send. It does not open the records that `include:` and `redirect=` name.
+7. It flags a DMARC policy of `p=none`. Pass `--from` to check a different From domain.
+8. Pigeon prints each finding with its severity, its code and the brain note behind it, or JSON with `--json`.
+9. `logRun` in [src/lib/log.ts](../src/lib/log.ts) appends the verb, the outcome and the duration to `logs/runs.jsonl`.
+10. The command exits 0 only when all three records exist and align, and the SPF record has none of these faults.
 
 `pigeon send-test` is the second half of the acceptance test in [.github/workflows/acceptance.yml](../.github/workflows/acceptance.yml).
-It renders the `welcome` template from [src/templates/welcome.tsx](../src/templates/welcome.tsx) and checks the stream rules first.
+It renders the `welcome` template from [src/templates/welcome.tsx](../src/templates/welcome.tsx) and checks the stream rules and the suppression list first.
 Without `RESEND_API_KEY` it returns a stub id built from the message, so the idempotency check still runs.
 
 ## Extending it

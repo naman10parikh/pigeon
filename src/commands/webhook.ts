@@ -97,12 +97,17 @@ export function runWebhookVerify(
   let action = "verified";
   if (event.transient) {
     action = `not suppressed: a transient bounce of ${event.addresses.join(", ")}, which may work again`;
-  } else if (
-    event.addresses.length > 0 &&
-    (event.type.includes("bounce") || event.type.includes("complaint") || event.type.includes("complained"))
-  ) {
+  } else if (event.type.includes("bounce") || event.type.includes("complaint") || event.type.includes("complained")) {
     const reason = event.type.includes("complaint") || event.type.includes("complained") ? "complaint" : "hard-bounce";
-    for (const address of event.addresses) suppressAdd(address, reason);
+    const left: string[] = event.addresses.length > 0 ? [] : ["the event names no address"];
+    for (const address of event.addresses) {
+      try {
+        suppressAdd(address, reason);
+      } catch (err) {
+        left.push(err instanceof Error ? err.message : String(err)); // the other recipients still go on the list
+      }
+    }
+    if (left.length > 0) throw new Error(`webhook verify: signature VALID, but not suppressed: ${left.join("; ")}`);
     action = `suppressed ${event.addresses.join(", ")} (${reason})`;
   }
 

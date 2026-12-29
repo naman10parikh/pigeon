@@ -35,3 +35,10 @@ Every error → root cause → rule. When this file passes 500 lines, move the o
   gained a `prepare` script (`tsc`) that cannot run under `--omit=dev`.
 - **Rule:** install the exact versions `package.json` pins, with `--ignore-scripts` (dist/ is copied in).
   CI's sandbox job is allowed to fail, so read its log, not its badge.
+
+## 2026-12-28 · A list of known spellings is never complete
+- **What broke:** `suppress check` was mended for the spellings someone had reported, and still called a listed
+  person safe under the next one. `verify` did the same with typing mistakes in an SPF record.
+- **Root cause:** both checked for the wrong forms they knew and let every other text pass.
+- **Rule:** say what a readable value is (one mailbox, the grammar of RFC 7208) and refuse the rest. Generate the
+  marks and slips in the test instead of typing the reported case.

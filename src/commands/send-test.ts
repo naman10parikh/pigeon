@@ -21,6 +21,7 @@ import {
   hashBody,
 } from "../lib/idempotency.js";
 import { parseStream, checkStream } from "../lib/stream-policy.js";
+import { suppressCheck } from "../lib/suppression.js";
 import { logRun } from "../lib/log.js";
 import { ok, fail, printResult, exitFrom, type VerbResult } from "../lib/result.js";
 
@@ -68,6 +69,14 @@ export async function runSendTest(
     ]);
     logRun({ verb: "send-test", outcome: "refused", ms: Date.now() - start, note: gate.reason });
     return res;
+  }
+
+  // A person who bounced or complained is not mailed again, not even by a test (PIT-05).
+  const listed = suppressCheck(to);
+  if (listed) {
+    const reason = `the address is on the suppression list (${listed.reason}, since ${listed.at})`;
+    logRun({ verb: "send-test", outcome: "refused", ms: Date.now() - start, note: reason });
+    return fail({ allowed: false, reason }, [`send-test REFUSED: ${reason}`]);
   }
 
   // Only Resend is wired. Refuse any other name, or the mail would go out through Resend.

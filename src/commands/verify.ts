@@ -1,7 +1,8 @@
 /**
  * `pigeon verify <domain>` — dig SPF/DKIM/DMARC out-of-band AND check DMARC ALIGNMENT (O-11/O-10,
- * SCN-02). Exits 0 iff SPF+DKIM+DMARC present AND aligned. Supports --dns-fixture for the
- * reproducible $0 CI merge-gate (PLAN §5 / RQ-1). This is the readiness half of THE acceptance test.
+ * SCN-02). Exits 0 iff SPF+DKIM+DMARC present AND aligned AND the SPF record has no fault. Supports
+ * --dns-fixture for the reproducible $0 CI merge-gate (PLAN §5 / RQ-1). This is the readiness half
+ * of THE acceptance test.
  */
 import type { Command } from "commander";
 import {

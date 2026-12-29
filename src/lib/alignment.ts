@@ -7,7 +7,7 @@
  * posture (O-20: ship for the future p=reject).
  */
 import type { DnsBundle, DnsFixture } from "./dns.js";
-import { spfLookupCount, spfOpenTerm, spfUnreadableTerm } from "./dns.js";
+import { spfLookupCount, spfOpenTerm, spfSkippedTerm, spfUnreadableTerm } from "./dns.js";
 
 export interface Finding {
   /** machine code, e.g. "spf-missing", "dmarc-unaligned", "spf-lookup-ceiling". */
@@ -25,7 +25,10 @@ export interface Readiness {
   dmarc: boolean;
   /** the load-bearing field — SPF/DKIM/DMARC present AND aligned with From: (not just present). */
   aligned: boolean;
-  /** ready = all three present AND aligned AND an SPF record that is readable, closed and under the lookup ceiling. */
+  /**
+   * ready = all three present AND aligned AND an SPF record that is readable, counts to its end, is closed and stays under
+   * the lookup ceiling. The records that its include: and redirect= name are not opened.
+   */
   ready: boolean;
   findings: Finding[];
 }
@@ -124,7 +127,7 @@ export function judgeReadiness(
   const fromDomain = opts.fromDomain ?? bundle.domain;
   const findings: Finding[] = [];
 
-  const spf = bundle.spf !== null;
+  const spf = !!bundle.spf?.trim();
   const dkim = hasLiveDkimKey(bundle.dkim);
   const dmarc = dmarcPolicy(bundle.dmarc) !== null;
 
@@ -192,8 +195,19 @@ export function judgeReadiness(
     findings.push({
       code: "spf-invalid",
       severity: "error",
-      message: `SPF holds "${unreadable}", which is not a valid term → permerror for ALL mail. Correct or remove it.`,
+      message: `SPF holds "${unreadable}", which makes the whole record invalid → permerror for ALL mail. Correct or remove it.`,
       ref: "OPINIONS O-09 (RFC 7208 §4.6)",
+    });
+  }
+  const skipped = spfSkippedTerm(bundle.spf);
+  if (skipped !== null) {
+    findings.push({
+      code: "spf-skipped",
+      severity: "error",
+      message:
+        `SPF holds "${skipped}", which receivers skip, so mail from the sender it names fails SPF. Nothing counts after ` +
+        'an "all", nor redirect= beside one, nor a name with "=" where ":" belongs.',
+      ref: "OPINIONS O-09 (RFC 7208 §5.1, §6)",
     });
   }
   const open = spfOpenTerm(bundle.spf);
@@ -201,7 +215,9 @@ export function judgeReadiness(
     findings.push({
       code: "spf-open",
       severity: "error",
-      message: `SPF holds "${open}", which lets any server send as ${bundle.domain}. End the record with ~all or -all.`,
+      message:
+        `SPF holds "${open}", which lets servers all over the internet send as ${bundle.domain}. Name only your own ` +
+        "senders, and end the record with ~all or -all.",
       ref: "OPINIONS O-09 (RFC 7208 §5.1)",
     });
   }
@@ -220,7 +236,8 @@ export function judgeReadiness(
   }
 
   // ready iff all three present AND aligned AND no fault in the SPF record.
-  const ready = spf && dkim && dmarc && aligned && lookups <= 10 && unreadable === null && open === null;
+  const spfFault = unreadable !== null || skipped !== null || open !== null;
+  const ready = spf && dkim && dmarc && aligned && lookups <= 10 && !spfFault;
   if (ready)
     findings.push({
       code: "ready",

@@ -27,7 +27,8 @@ Invoke when the user says any of:
    <path>` for a reproducible/offline check). This `dig`s SPF, DKIM, and DMARC AND checks alignment
    against the visible `From:` — it does NOT call the provider's status API (which can lie — `brain/KNOWN-PITFALLS.md`
    PIT-04, PIT-21).
-3. **Read `ready:` honestly.** `ready: true` requires SPF + DKIM + DMARC present AND aligned. If
+3. **Read `ready:` honestly.** `ready: true` requires SPF + DKIM + DMARC present AND aligned, and an SPF
+   record with no fault of its own. The records that it includes are not opened: `dig` those too. If
    `ready: false` with a `dmarc-unaligned` finding, that is the #1 misunderstood mechanic
    (`brain/BATTLE-TESTED-SCENARIOS.md` SCN-02): a third party authenticates under its OWN domain, so
    SPF/DKIM pass but DMARC fails alignment against your `From:`.

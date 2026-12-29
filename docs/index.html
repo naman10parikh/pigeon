@@ -195,13 +195,14 @@ The evals in <a href="https://github.com/naman10parikh/pigeon/blob/main/eval">ev
 <li>Otherwise <code class="notranslate">resolveLive</code> in <a href="https://github.com/naman10parikh/pigeon/blob/main/src/lib/dns.ts">src/lib/dns.ts</a> runs <code class="notranslate">dig</code> for the domain's SPF record and its <code class="notranslate">_dmarc</code> record.</li>
 <li>It also looks up DKIM keys under six common selectors, such as <code class="notranslate">resend</code> and <code class="notranslate">google</code>. A missing record counts as absent, not as an error.</li>
 <li><code class="notranslate">judgeReadiness</code> in <a href="https://github.com/naman10parikh/pigeon/blob/main/src/lib/alignment.ts">src/lib/alignment.ts</a> checks that SPF, DKIM and DMARC exist and that they align with the visible From domain.</li>
-<li>It also flags an SPF record that needs more than ten DNS lookups, and a DMARC policy of <code class="notranslate">p=none</code>. Pass <code class="notranslate">--from</code> to check a different From domain.</li>
+<li>It also flags an SPF record that needs more than ten DNS lookups, that receivers cannot read or stop reading halfway, or that lets the whole internet send. It does not open the records that <code class="notranslate">include:</code> and <code class="notranslate">redirect=</code> name.</li>
+<li>It flags a DMARC policy of <code class="notranslate">p=none</code>. Pass <code class="notranslate">--from</code> to check a different From domain.</li>
 <li>Pigeon prints each finding with its severity, its code and the brain note behind it, or JSON with <code class="notranslate">--json</code>.</li>
 <li><code class="notranslate">logRun</code> in <a href="https://github.com/naman10parikh/pigeon/blob/main/src/lib/log.ts">src/lib/log.ts</a> appends the verb, the outcome and the duration to <code class="notranslate">logs/runs.jsonl</code>.</li>
-<li>The command exits 0 only when all three records exist and align.</li>
+<li>The command exits 0 only when all three records exist and align, and the SPF record has none of these faults.</li>
 </ol>
 <p dir="auto"><code class="notranslate">pigeon send-test</code> is the second half of the acceptance test in <a href="https://github.com/naman10parikh/pigeon/blob/main/github/workflows/acceptance.yml">.github/workflows/acceptance.yml</a>.<br>
-It renders the <code class="notranslate">welcome</code> template from <a href="https://github.com/naman10parikh/pigeon/blob/main/src/templates/welcome.tsx">src/templates/welcome.tsx</a> and checks the stream rules first.<br>
+It renders the <code class="notranslate">welcome</code> template from <a href="https://github.com/naman10parikh/pigeon/blob/main/src/templates/welcome.tsx">src/templates/welcome.tsx</a> and checks the stream rules and the suppression list first.<br>
 Without <code class="notranslate">RESEND_API_KEY</code> it returns a stub id built from the message, so the idempotency check still runs.</p>
 <h2 dir="auto">Extending it</h2>
 <ul dir="auto">

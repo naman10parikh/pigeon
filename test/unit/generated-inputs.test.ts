@@ -70,27 +70,66 @@ const host = (): string => pick([":example.com", ":%{i}._spf.%{d}", ":_spf.googl
 const cidr = (): string => pick(["", "/24", "//64", "/24//64"]);
 /** One SPF term that costs a DNS lookup (RFC 7208 section 4.6.4), and one that is free. */
 const term = (own: string): string =>
-  pick(["include" + host(), "exists" + host(), "a" + own + cidr(), "mx" + own + cidr(), "ptr" + own]);
+  pick(["include" + host(), "exists:%{i}._spf.%{d}", "a" + own + cidr(), "mx" + own + cidr(), "ptr" + own]);
 const paid = (): string => pick(["", "+", "-", "~", "?"]) + cased(term(pick(["", host()])));
-const free = (): string => cased(pick(["ip4:192.0.2.1/24", "ip6:2001:db8::/32", "exp=mx.example.com"]));
+const free = (): string => cased(pick(["ip4:192.0.2.1/24", "ip6:2001:db8::/32", "x-note=hello"]));
+/** exp= may stand once in a record, anywhere (RFC 7208 section 6). */
+const once = (): string[] => pick([[], ["exp=mx.example.com"]]);
 /** What stands between two tags of a DKIM or DMARC record. Only a semicolon ends a tag; dig may print it as "\\;". */
 const gap = (ok: boolean): string => (ok ? pick([";", "; ", " ; ", "\\; "]) : pick([" ", "  ", ", "]));
 
-/** The same mailbox as copied from a page, a mail link or a bounce: other spellings that reach the same person. */
-const HIDDEN = ["\u{200b}", "\u{feff}", "\u{200e}", "\u{2060}", "\u{ad}"];
+/** The same mailbox as copied from a page, a PDF, a mail link or a bounce: other spellings that reach the same person. */
+const HIDDEN = ["\u{200b}", "\u{feff}", "\u{200e}", "\u{2060}", "\u{ad}", "\u{fe0f}", "\u{34f}", "\u{3164}"];
+/** Each usual character and the other forms that a word processor, a page or a mail link puts for it. */
+const FORMS: Record<string, readonly string[]> = {
+  "'": ["\u{2019}", "\u{2018}", "\u{b4}", "%27"],
+  "-": ["\u{2011}", "\u{2013}", "\u{ff0d}"],
+  "+": ["%2B", "\u{ff0b}"],
+  é: ["%C3%A9"],
+  fi: ["\u{fb01}"],
+  a: ["\u{ff41}", "%61"],
+};
 const respelled = (local: string, host: string): string => {
-  let s = pick([local, local.normalize("NFD")]) + "@" + pick([host, domainToASCII(host)]) + pick(["", "."]);
+  let l = pick([local, local.normalize("NFD")]);
+  for (const [usual, others] of Object.entries(FORMS)) l = l.replace(usual, (c) => pick([c, pick(others)]));
+  let s = l + "@" + pick([host, domainToASCII(host)]) + pick(["", "."]);
   for (let n = below(3); n > 0; n--) {
     const at = below(s.length + 1);
-    s = s.slice(0, at) + pick(HIDDEN) + s.slice(at);
+    if (!/%[\da-f]?$/i.test(s.slice(0, at))) s = s.slice(0, at) + pick(HIDDEN) + s.slice(at);
   }
-  s = cased(pick(["", "mailto:"]) + s);
+  s = cased(pick(["", "mailto:", "mailto://"]) + s);
   return pick([s, `Ann <${s}>`]);
 };
+/** A few characters that are no letter, digit or accent: what can stand around an address in a page, a chat or a log. */
+const marks = (): string => {
+  const mark = (): string => {
+    const c = String.fromCodePoint(below(pick([0x80, 0x3100, 0x20000])));
+    return /[\p{L}\p{M}\p{N}\p{Cs}]/u.test(c) ? mark() : c;
+  };
+  return some(below(4), mark).join("");
+};
+const LABELS = ["", "", "email:", "Email=", "to=", "mailto:", "smtp:", "mailto:?to=", "\u{2709}"];
 /** SPF terms a receiver cannot read, which fails SPF for every mail; then terms that let any server send. */
 const UNREADABLE = ["ipv4:192.0.2.1", "ip4:192.0.2", "ip4:192.0.2.1/33", "ip6:192.0.2.1", "ip6:2001:db8::/129"];
 const MISTYPED = ["include", "include:", "includes:_spf.example.com", "_spf.example.com", "all;", "-all.", "mx/33", "redirect="];
-const ANYONE = ["all", "+all", "ip4:0.0.0.0/0", "+ip6:::/0"];
+const ANYONE = ["all", "+all", "ip4:0.0.0.0/0", "+ip6:::/0", "a/0", "mx:example.com//0", "+a/24//0", "exists:example.com"];
+const HALVES = ["ip4:0.0.0.0/1", "ip4:128.0.0.0/1", "ip6:2000::/3", "mx/7", "exists:%{d}"];
+/** What a slip of the hand makes of a good term: a lost space, a comma, "=" for ":", a pasted link, an address for a name. */
+const slipped = (): string => {
+  const named = pick(["include:", "a:", "mx:", "ptr:", "redirect="]);
+  const [good, other] = [named + pick(["example.com", "_spf.google.com", "%{d2}.example.com"]), term("")];
+  const ends = ["~all", ";", ",", '"', "..", "~", "/33", "/", "," + other, ";" + other, "%", "\u{a0}" + other];
+  const starts = ["https://", ":", ".", "@", " ", "*.", "=", "%{x}."];
+  return pick([
+    good + pick(ends),
+    good.replace(named, named + pick(starts)),
+    good.replace(/[:=]/, pick([";", "", ": "])),
+    good.replace(/[:=]/, (c) => (c === ":" ? "=" : ":")),
+    named + pick(["192.0.2.1", "localhost", "ops@example.com", "example..com", "example.com-"]),
+    pick(["a/024", "mx//0128", "ip4:192.0.2.0/024", "ip4:192.0.2.01", "ip4=192.0.2.1", "ip4:192.0.2.1,192.0.2.2", "--all", "+-a"]),
+  ]);
+};
+const VERSIONS = ["v=spf1;", "v=spf1,", "v=spf10", "v=spf", "v=spf1include:example.com", "v=spf1\tinclude:example.com", "spf1"];
 
 beforeEach(() => void (state = 1));
 
@@ -125,7 +164,7 @@ describe("rules on generated inputs", () => {
       const n = pick([below(13), below(13), 40]);
       const end = pick(["-all", "~all", "redirect=_spf.example.com"]);
       const lookups = n + (end.startsWith("redirect") ? 1 : 0);
-      const terms = [...some(n, paid), ...some(below(5), free)].sort(() => below(3) - 1);
+      const terms = [...some(n, paid), ...some(below(5), free), ...once()].sort(() => below(3) - 1);
       const spf = ["v=spf1", ...terms, end].join(pick([" ", "  "]));
       holds(spfLookupCount(spf), lookups, spf);
       const ends = some(3, () => below(5) > 0);
@@ -139,7 +178,7 @@ describe("rules on generated inputs", () => {
   it("suppress finds a mailbox under any spelling that reaches the same person (PIT-05)", () => {
     for (let i = 0; i < RUNS; i++) {
       files.clear();
-      const [local, host] = [pick(["ann", "josé", "bob.lee"]) + below(1e6), pick(["example.com", "例え.jp", "bücher.de"])];
+      const [local, host] = [pick(["ann", "josé", "bob.lee", "o'brien", "mary-ann+fiona"]) + below(1e6), pick(["example.com", "例え.jp", "bücher.de"])];
       const [add, same, other] = [respelled(local, host), respelled(local, host), respelled("x" + local, host)];
       holds(say("add", add), "suppressed", add);
       holds(say("check", same), "suppressed", [add, same]);
@@ -147,14 +186,46 @@ describe("rules on generated inputs", () => {
     }
   });
 
-  it("verify is never ready on an SPF record that cannot be read or that lets any server send (PIT-07)", () => {
+  it("suppress never calls a suppressed address safe for the marks and labels around it (PIT-05)", () => {
+    for (let i = 0; i < RUNS; i++) {
+      files.clear();
+      const box = mailbox();
+      const found = (b: string): string => marks() + pick(LABELS) + pick(["", "%20"]) + b + marks();
+      const [add, same, other] = [found(box), found(box), found("x" + box)];
+      if (say("add", add) === "refused") say("add", box); // a text it cannot read is refused, never stored as if it could
+      holds(say("check", same) === "not suppressed", false, [add, same]);
+      holds(say("check", other) === "suppressed", false, [add, other]);
+      holds(say("check", pick(["mary.", "mary-", "mary_", "mary+", "o'"]) + box), "not suppressed", [add, box]);
+    }
+  });
+
+  it("suppress finds every address in a list that an older pigeon stored as one entry (PIT-05)", () => {
+    for (let i = 0; i < RUNS; i++) {
+      files.clear();
+      const boxes = some(1 + below(4), mailbox);
+      say("add", "someone@example.org"); // makes the file
+      const address = boxes.map((b) => pick(["", "", "mailto:", "email:"]) + written(b)).join(pick([", ", ",", ";", "\n", " ", "|", "/", "\u{3001}"]));
+      for (const path of files.keys()) files.set(path, JSON.stringify([{ address, reason: "complaint", at: "2026-06-21" }]));
+      for (const box of boxes) holds(say("check", written(box)), "suppressed", [address, box]);
+      holds(say("check", "x" + pick(boxes)), "not suppressed", address);
+    }
+  });
+
+  it("verify is never ready on an SPF record that cannot be read, is not read to its end or lets any server send (PIT-07)", () => {
     const dkim = { s1: "v=DKIM1; p=abc" };
     for (let i = 0; i < RUNS; i++) {
-      const bad = below(3) === 0 ? [] : [cased(pick([...UNREADABLE, ...MISTYPED, ...ANYONE]))];
-      const good = [...some(below(4), paid), ...some(below(4), free), ...pick([[], ["x-note=hello"]])];
-      const spf = ["v=spf1", ...[...good, ...bad].sort(() => below(3) - 1), pick(["-all", "~all", "?all"])].join(" ");
+      const good = [...some(below(4), paid), ...some(below(4), free), ...once()];
+      const fault = pick(["none", "none", "none", "term", "term", "slip", "slip", "slip", "version", "late", "twice", "beside"]);
+      const bad: string[] = fault === "term" ? [cased(pick([...UNREADABLE, ...MISTYPED, ...ANYONE, ...HALVES]))] : fault === "slip" ? [slipped()] : [];
+      const redirects = ["redirect=a.example.com", "Redirect=b.example.com"];
+      let end = [pick(["-all", "~all", "?all"]), ...some(below(2), () => "x-note=hello")];
+      if (fault === "late") end = [...end, paid()];
+      if (fault === "twice") end = redirects;
+      if (fault === "beside") end = [pick(redirects), ...end].sort(() => below(3) - 1);
+      if (bad[0]?.startsWith("redirect")) end = []; // beside "all" it would be skipped, whatever it holds
+      const spf = [fault === "version" ? pick(VERSIONS) : "v=spf1", ...[...good, ...bad].sort(() => below(3) - 1), ...end].join(" ");
       const bundle = { domain: "example.com", spf, dkim, dmarc: "v=DMARC1; p=reject" };
-      holds(judgeReadiness(bundle).ready, bad.length === 0, spf);
+      holds(judgeReadiness(bundle).ready, fault === "none", [fault, spf]);
     }
   });
 });

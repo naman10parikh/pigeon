@@ -135,7 +135,8 @@ from GitHub.
 - **Render correctly.** `pigeon lint` finds the Gmail, Outlook and preview-text hazards that send good
   mail to spam or break it on screen.
 - **Handle what comes back.** `pigeon suppress` and `pigeon webhook verify` keep one list of bounced and
-  complaining addresses. `send-test` does not check that list yet, so run `pigeon suppress check` first.
+  complaining addresses, a file in this copy of pigeon. `send-test` refuses an address on it. Your own sender does
+  not know the list, so run `pigeon suppress check` before it mails anyone.
   `pigeon warmup plan` ramps a new domain by watching deferrals.
 - **Know the field.** The brain in `brain/` holds 10 jobs, 19 battle-tested scenarios, 26 opinions and 26
   known pitfalls. `pigeon ask "<symptom>"` matches a symptom to a scenario.
