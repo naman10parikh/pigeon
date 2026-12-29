@@ -27,6 +27,15 @@ vi.mock("node:fs", () => {
 import { runSuppress } from "../../src/commands/suppress.js";
 import { computeSignature, runWebhookVerify } from "../../src/commands/webhook.js";
 
+/** True when the check gives no answer: a failed result, or an error that asks for one address. */
+const refuses = (text: string): boolean => {
+  try {
+    return !runSuppress("check", text, {}).ok;
+  } catch (err) {
+    return String(err).includes("exactly one");
+  }
+};
+
 describe("suppress takes exactly one address", () => {
   beforeEach(() => files.clear());
 
@@ -95,5 +104,73 @@ describe("suppress takes exactly one address", () => {
     runWebhookVerify("resend", event, { secret: "test", signature: computeSignature(event, "test") });
     expect(runSuppress("check", "ann@example.com", {}).data.suppressed).toBe(true);
     expect(runSuppress("check", "bob@example.com", {}).data.suppressed).toBe(true);
+  });
+
+  it("suppresses the other recipients of a signed complaint when it cannot read one, and says so", () => {
+    const send = (to: unknown): unknown => {
+      const event = JSON.stringify({ type: "email.complained", data: { to } });
+      return runWebhookVerify("resend", event, { secret: "test", signature: computeSignature(event, "test") });
+    };
+    expect(() => send(["undisclosed-recipients:;", "ann@example.com"])).toThrow("undisclosed-recipients");
+    expect(runSuppress("check", "ann@example.com", {}).data.suppressed).toBe(true);
+    expect(() => send([])).toThrow("names no address");
+  });
+
+  it("finds an address with the marks of a page, a chat, a document or a log around it or in it", () => {
+    runSuppress("add", "ann@example.com", { reason: "complaint" });
+    runSuppress("add", "mary-ann.o'fiona@example.com", { reason: "complaint" });
+    for (const pasted of [
+      '"ann@example.com"',
+      "\u{201e}ann@example.com\u{201c}",
+      "(ann@example.com)",
+      "`ann@example.com`",
+      "_ann@example.com_",
+      "\u{2022}ann@example.com",
+      "ann@example.com\u{2026}",
+      "ann@example.com?",
+      "mailto://ann@example.com",
+      "mailto:%20%61nn@example.com",
+      "Email=ann@example.com",
+      "\u{ff41}nn@example.com",
+      "mary\u{2011}ann.o\u{2019}\u{fb01}ona@example.com",
+    ]) {
+      expect(runSuppress("check", pasted, {}).data.suppressed, pasted).toBe(true);
+    }
+    for (const other of ["mary.ann@example.com", "mary_ann@example.com", "o'ann@example.com", "ann@example.com.au", "ann@mail.example.com"]) {
+      expect(runSuppress("check", other, {}).data.suppressed, other).toBe(false);
+    }
+  });
+
+  it("refuses a text it cannot read to its end, or that names a second person", () => {
+    runSuppress("add", "ann@example.com", { reason: "complaint" });
+    for (const unread of [
+      "email:ann@example.com",
+      "ann@example.com's",
+      "ann@example.com:25",
+      '"ann"@example.com',
+      "a**@example.com",
+      "jos\u{fffd}@example.com",
+      "mailto:bob@example.com?cc=ann@example.com",
+      "mailto:bob@example.com?bcc=ann%40example.com",
+      "ann@example.com Bob <bob@example.com>",
+    ]) {
+      expect(refuses(unread), unread).toBe(true);
+    }
+  });
+
+  it("finds the people in an entry that an older pigeon stored as it was given", () => {
+    const people = ["ann@example.com", "bob@example.com"];
+    runSuppress("add", "someone@example.org", {}); // makes the file
+    for (const [entry, whom] of [
+      ["ann@example.com, bob@example.com", people],
+      ["ann <ann@example.com>; bob <bob@example.com>", people],
+      ["mailto:ann@example.com?subject=stop", ["ann@example.com"]],
+      ["'bob@example.com'", ["bob@example.com"]],
+      ["ann @example.com", []],
+    ] as Array<[string, string[]]>) {
+      for (const path of files.keys()) files.set(path, JSON.stringify([{ address: entry, reason: "complaint", at: "2026-06-21" }]));
+      for (const person of people) expect(runSuppress("check", person, {}).data.suppressed, entry).toBe(whom.includes(person));
+      expect(runSuppress("check", "zoe@example.net", {}).data.suppressed, entry).toBe(false);
+    }
   });
 });

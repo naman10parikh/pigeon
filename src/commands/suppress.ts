@@ -34,7 +34,7 @@ export function runSuppress(
   if (op === "add") {
     const entry = suppressAdd(address, opts.reason ?? "manual");
     const res = ok({ suppressed: true, ...entry }, [
-      `suppressed: ${entry.address} (${entry.reason}) — will never be re-sent (PIT-05)`,
+      `suppressed: ${entry.address} (${entry.reason}) — send-test refuses it now; your own sender must check this list too (PIT-05)`,
     ]);
     logRun({ verb: "suppress", outcome: "ok", ms: Date.now() - start, meta: { op, address: entry.address } });
     return res;
@@ -44,7 +44,7 @@ export function runSuppress(
     const suppressed = entry !== null;
     const res = ok({ suppressed, entry }, [
       suppressed
-        ? `SUPPRESSED: ${address} (${entry?.reason}, since ${entry?.at})`
+        ? `SUPPRESSED: ${address} (${entry?.reason}, since ${entry?.at}, listed as ${entry?.address})`
         : `not suppressed: ${address}`,
     ]);
     logRun({ verb: "suppress", outcome: "ok", ms: Date.now() - start, meta: { op, address, suppressed } });

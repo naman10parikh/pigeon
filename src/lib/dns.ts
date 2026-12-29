@@ -130,26 +130,67 @@ export async function resolveLive(
   return { domain, spf, dkim, dmarc };
 }
 
+/** An SPF record's version, then its terms. Only a space can stand between two of them (RFC 7208 §4.6.1). */
+function spfWords(spf: string | null): string[] {
+  return (spf ?? "").split(/ +/).filter(Boolean);
+}
+
 /** The first SPF term a receiver cannot read. One is enough for a permerror on all mail (RFC 7208 §4.6). */
 export function spfUnreadableTerm(spf: string | null): string | null {
   const prefix = (text: string | undefined, max: number): boolean =>
-    text === undefined || (/^\d{1,3}$/.test(text) && Number(text) <= max);
+    text === undefined || (/^(?:0|[1-9]\d{0,2})$/.test(text) && Number(text) <= max);
+  // A name is labels and macros with single dots between them, and ends in a label such as "com" or in a macro (§7.1).
+  // "a.com~all", "a.com;" and "192.0.2.1" are none.
+  const name = (text: string): boolean => {
+    const macrosAsBlanks = text.replace(/%(?:[%_-]|\{[slodiphv](?:[1-9]\d*)?r?[-.+,/_=]*\})/gi, " ");
+    return /^(?:[\w -]+\.)*(?:[\w -]+\.(?!\d+\.?$)[a-z\d](?:[a-z\d-]*[a-z\d])?\.?|[\w -]* )$/i.test(macrosAsBlanks);
+  };
   const readable = (term: string): boolean => {
     // A name with "=" is a modifier. Receivers skip the ones they do not know, but these two need a value.
-    if (/^[a-z][a-z0-9._-]*=/i.test(term)) return !/^(?:redirect|exp)=$/i.test(term);
+    const modifier = /^([a-z][a-z0-9._-]*)=(.*)$/i.exec(term);
+    if (modifier) return !/^(?:redirect|exp)$/i.test(modifier[1] ?? "") || name(modifier[2] ?? "");
     const m = term.replace(/^[+\-~?]/, "");
     const ip = /^ip([46]):([^/]+)(?:\/(.*))?$/i.exec(m);
     if (ip) return ip[1] === "4" ? isIPv4(ip[2] ?? "") && prefix(ip[3], 32) : isIPv6(ip[2] ?? "") && prefix(ip[3], 128);
-    const host = /^(?:a|mx)(?::[^/\s]+)?(?:\/(\d+))?(?:\/\/(\d+))?$/i.exec(m);
-    if (host) return prefix(host[1], 32) && prefix(host[2], 128);
-    return /^(?:all|ptr|(?:include|exists|ptr):\S+)$/i.test(m);
+    const host = /^(?:a|mx)(?::([^/]*))?(?:\/(\d+))?(?:\/\/(\d+))?$/i.exec(m);
+    if (host) return (host[1] === undefined || name(host[1])) && prefix(host[2], 32) && prefix(host[3], 128);
+    const named = /^(?:include|exists|ptr):(.*)$/i.exec(m)?.[1];
+    return named === undefined ? /^(?:all|ptr)$/i.test(m) : name(named);
   };
-  return (spf ?? "").trim().split(/\s+/).slice(1).find((t) => !readable(t)) ?? null;
+  const [version = "v=spf1", ...terms] = spfWords(spf);
+  if (!/^v=spf1$/i.test(version)) return version; // "v=spf1include:a.com" is no SPF record at all (§4.5)
+  const second = (term: string, i: number): boolean => {
+    const once = /^(?:redirect|exp)=/i.exec(term)?.[0].toLowerCase(); // may stand only once (§6)
+    return once !== undefined && terms.slice(0, i).some((t) => t.toLowerCase().startsWith(once));
+  };
+  return terms.find((term, i) => !readable(term) || second(term, i)) ?? null;
 }
 
-/** The SPF term that lets any server in the world send as this domain, if there is one. */
+/** The first SPF term that receivers skip, so mail from the sender it names fails (RFC 7208 §5.1, §6). */
+export function spfSkippedTerm(spf: string | null): string | null {
+  const terms = spfWords(spf).slice(1);
+  const isAll = (term: string): boolean => /^[+\-~?]?all$/i.test(term);
+  const end = terms.findIndex(isAll);
+  const skipped = (term: string, i: number): boolean => {
+    // "include=a.com" is a typo of "include:a.com", and reads as a modifier nobody knows.
+    if (/^(?:all|a|mx|ptr|include|exists|ip[46])=/i.test(term)) return true;
+    // With an "all" in the record, redirect= counts nowhere, and no mechanism counts after it.
+    return end >= 0 && (/^redirect=/i.test(term) || (i > end && !isAll(term) && !/^[a-z][a-z0-9._-]*=/i.test(term)));
+  };
+  return terms.find(skipped) ?? null;
+}
+
+/** The SPF term that lets servers all over the internet send as this domain, if there is one. */
 export function spfOpenTerm(spf: string | null): string | null {
-  return (spf ?? "").split(/\s+/).find((t) => /^\+?(?:all|ip[46]:[^/]+\/0+)$/i.test(t)) ?? null;
+  const open = (term: string): boolean => {
+    const [, kind = "", name = "", one, two] =
+      /^\+?(all|a|mx|ip4|ip6|exists)(?::([^/]*))?(?:\/(\d+))?(?:\/\/(\d+))?$/.exec(term.toLowerCase()) ?? [];
+    const [v4, v6] = kind === "ip6" ? [undefined, one] : [one, two];
+    // No sender owns more than a /8 of IPv4 or a /16 of IPv6, and two halves of the internet are all of it.
+    if (kind === "all" || Number(v4 ?? 32) < 8 || Number(v6 ?? 128) < 16) return true;
+    return kind === "exists" && !/%\{[ilshp]/.test(name); // with no macro about the sender, everybody gets the same answer
+  };
+  return spfWords(spf).find(open) ?? null;
 }
 
 /**

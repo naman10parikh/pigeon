@@ -1,6 +1,6 @@
 /**
- * The SES answers are pasted into an AWS request, so they must not carry notes to the user. pigeon does
- * not auto-pause or check the suppression list before a send, so the prerequisites must say so.
+ * The SES answers are pasted into an AWS request, so they must not carry notes to the user. In the user's
+ * own sender, pigeon does not auto-pause or check the suppression list, so the prerequisites must say so.
  */
 import { describe, it, expect } from "vitest";
 import { runSesNarrative } from "../../src/commands/ses-narrative.js";
