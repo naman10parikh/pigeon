@@ -96,12 +96,11 @@ async function handle(req: JsonRpcRequest): Promise<void> {
       case "tools/call": {
         if (isNotification) return;
         const name = typeof req.params?.name === "string" ? req.params.name : "";
-        const args =
-          req.params?.arguments && typeof req.params.arguments === "object"
-            ? (req.params.arguments as Record<string, unknown>)
-            : {};
+        const args = req.params?.arguments ?? {};
         try {
-          const result = await callTool(name, args);
+          // Arguments sent as text or as a list must fail: dropped, every default would be used.
+          if (typeof args !== "object" || Array.isArray(args)) throw new Error("'arguments' must be an object");
+          const result = await callTool(name, args as Record<string, unknown>);
           reply(id, { ...textContent(result.content), isError: result.isError });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

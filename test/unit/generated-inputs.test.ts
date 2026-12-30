@@ -60,7 +60,7 @@ const written = (box: string): string =>
 /** The list file after a bad edit or a cut-off copy. */
 const damaged = (s: string): string =>
   pick([s.slice(0, below(s.length)), s.replace("}\n]", "},\n]"), `{"all":${s}}`, "", "7", "[null]", '["a@b.c"]']);
-/** Known to permit cold and marketing mail; then the transactional-only ones and names pigeon does not know. */
+/** Known to permit marketing mail, and all but Mailgun cold mail too; then the transactional-only ones and names pigeon does not know. */
 const PERMITS = ["sendgrid", "ses", "aws ses", "amazon ses", "mailgun bulk"];
 const OTHERS = ["postmark", "mailgun", "resend", "resend transactional", "ses transactional", "zeptomail", "", "用户"];
 const spelled = (s: string): string =>
@@ -153,8 +153,10 @@ describe("rules on generated inputs", () => {
   it("cold and marketing mail goes only through a provider known to permit it (O-02, SCN-05)", () => {
     for (let i = 0; i < RUNS; i++) {
       const permits = below(2) === 0;
-      const provider = permits ? spelled(pick(PERMITS)) : spelled(twisted(pick(OTHERS)));
-      holds(checkStream(spelled(pick(["cold", "marketing"])), provider).allowed, permits, provider);
+      const [stream, name] = [pick(["cold", "marketing"]), pick(permits ? PERMITS : OTHERS)];
+      const provider = spelled(permits ? name : twisted(name));
+      const want = permits && !(stream === "cold" && name === "mailgun bulk");
+      holds(checkStream(spelled(stream), provider).allowed, want, stream + " " + provider);
       holds(checkStream(spelled("transactional"), provider).allowed, true, provider);
     }
   });

@@ -225,7 +225,13 @@ export async function callTool(
 ): Promise<ToolCallResult> {
   // A wrong-typed text argument must fail, not fall back to a default (a dropped `stream` would
   // skip the O-02 refusal; a dropped `to` would mail the default inbox).
-  const properties = TOOL_DESCRIPTORS.find((t) => t.name === name)?.inputSchema.properties ?? {};
+  const tool = TOOL_DESCRIPTORS.find((t) => t.name === name);
+  const properties = tool?.inputSchema.properties ?? {};
+  // So must a name the tool does not have: `tag` is stream_check's word for the stream, and send_test would ignore it.
+  const unknown = tool ? Object.keys(args).filter((field) => !Object.hasOwn(properties, field)) : [];
+  if (unknown.length > 0) {
+    throw new Error(`${name} has no argument '${unknown.join("', '")}'; it takes: ${Object.keys(properties).join(", ")}`);
+  }
   for (const [field, schema] of Object.entries(properties)) {
     const value = args[field];
     if (schema === STR && value !== undefined && value !== null && typeof value !== "string") {
