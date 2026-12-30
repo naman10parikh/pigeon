@@ -18,6 +18,8 @@ export type Stream = (typeof STREAMS)[number];
  */
 const TRANSACTIONAL_ONLY = new Set(["postmark", "mailgun", "resend", "resend-transactional", "ses-transactional"]);
 const PERMISSIVE = new Set(["sendgrid", "mailgun-bulk", "ses", "aws-ses", "amazon-ses", "amazonses"]);
+/** Opted-in bulk only: Mailgun bans unsolicited mail on every plan (PIT-02), so cold mail is refused here too. */
+const OPT_IN_ONLY = new Set(["mailgun-bulk"]);
 
 /** One spelling per provider: "AWS SES", "aws_ses" and "aws-ses" are the same. */
 function providerKey(raw: string): string {
@@ -51,14 +53,15 @@ export function checkStream(rawStream: string, rawProvider: string): StreamDecis
   const stream = parseStream(rawStream);
   const provider = providerKey(rawProvider);
 
-  if ((stream === "cold" || stream === "marketing") && TRANSACTIONAL_ONLY.has(provider)) {
+  const optInOnly = stream === "cold" && OPT_IN_ONLY.has(provider);
+  if (optInOnly || (stream !== "transactional" && TRANSACTIONAL_ONLY.has(provider))) {
     return {
       allowed: false,
       stream,
       provider,
       reason:
-        `HARD-REFUSE: routing a "${stream}" message through "${provider}" (transactional-only) is ` +
-        "account-DEATH. Transactional-only providers suspend the WHOLE account — password-resets " +
+        `HARD-REFUSE: routing a "${stream}" message through "${provider}" (${optInOnly ? "opted-in mail only" : "transactional-only"}) is ` +
+        "account-DEATH. Such providers suspend the WHOLE account — password-resets " +
         "included — within days of detecting cold/bulk. Send cold/marketing through a permissive " +
         "provider on a SEPARATE domain (e.g. sendgrid / ses on news.<domain>); keep transactional here.",
       ref: "OPINIONS O-02 / SCN-05 / PIT-02 (absolute guardrail)",
@@ -73,7 +76,7 @@ export function checkStream(rawStream: string, rawProvider: string): StreamDecis
       reason:
         `REFUSE: pigeon does not know whether "${provider}" permits "${stream}" mail, and a transactional-only ` +
         "provider suspends the WHOLE account for it. Read its acceptable-use policy first. Known to permit it: " +
-        `${[...PERMISSIVE].join(", ")}.`,
+        `${[...PERMISSIVE].filter((p) => stream !== "cold" || !OPT_IN_ONLY.has(p)).join(", ")}.`,
       ref: "OPINIONS O-02 / SCN-05 (move it to a provider that permits it)",
     };
   }
