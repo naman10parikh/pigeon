@@ -17,7 +17,7 @@ keyed ≠ deliverable. pigeon owns the boring, business-critical 80% the SDK doe
 **alignment**, transactional/marketing/cold **stream separation**, cross-client **rendering correctness**,
 bounce/complaint **suppression** (auto-pause is advice, not built), **warmup as a control loop**, RFC-8058 **one-click
 unsubscribe**, the SES production-access **narrative**, **safe provider migration**, **inbound** reply
-parsing, **SDK + idempotency discipline**, and **multi-channel notification** fan-out. Its failure mode is
+parsing (a printed setup only), **SDK + idempotency discipline**, and **multi-channel notification** fan-out (dry run only). Its failure mode is
 *silent until a user can't log in* — which is exactly why a domain-expert employee is justified.
 
 pigeon is a **tool-employee**: consumed by coding agents through a CLI + an MCP server, watched by a human
@@ -26,7 +26,7 @@ reachability is AgentDial's, not pigeon's.
 
 ## The 10 jobs-to-be-done (JTBD — what pigeon masters)
 
-> From `brain/EXPERTISE-MAP.md`. Each is a capability surface in the `pigeon` CLI + MCP server.
+> From `brain/EXPERTISE-MAP.md`. Each has a verb in the `pigeon` CLI, and most have an MCP tool too.
 
 | JTBD | Mastery | Primary CLI surface |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ reachability is AgentDial's, not pigeon's.
 | **8. Migrate providers safely** | reputation doesn't transfer; export logs BEFORE DNS flip | `pigeon migrate` |
 | **9. Inbound (replies/parsing)** | Resend=outbound, Cloudflare Email Routing=inbound; per-tenant identity | `pigeon inbound` |
 | **10. SDK safety + idempotency** | pin the SDK; `@react-email/render` not optional; idempotency on every send | `pigeon doctor` |
-| **(+) Multi-channel notifications** | email + push + SMS + in-app fan-out via Novu (OSS) / Knock | `pigeon notify` |
+| **(+) Multi-channel notifications** | email + push + SMS + in-app fan-out, dry run only (Novu and Knock not wired) | `pigeon notify` |
 
 ## Hard guardrails (refusals, not knobs)
 
@@ -66,7 +66,7 @@ identity/ · memory/ + brain/ · src/ (the `pigeon` CLI) · skills/ + .claude/sk
 .claude/hooks · .claude/rules · .claude/agents (sub-agents: deliverability-auditor, template-doctor,
 security-reviewer, performance-analyzer) · .mcp.json
 (pigeon's OWN MCP server) · src/mcp (dispatch) + sandbox/ (E2B send-path) · eval/ (golden SCN tasks +
-observer). Same formula as every Energy harness, different data — the data is the deliverability brain.
+an optional LLM judge). Same formula as every Energy harness, different data — the data is the deliverability brain.
 
 ## Memory & brain
 
@@ -97,7 +97,7 @@ Honest 🟡 over a faked ✅ where live proof is pending (inbound round-trip, li
 
 ## Model
 
-Every agentic node (sub-agents, the RSI Claude-half, any workflow `agent()` call) runs on Claude Code's default
+Every agentic node (sub-agents, any workflow `agent()` call, the RSI Claude half once it is built) should run on Claude Code's default
 model at max effort (D14). If a call must name a model, use the alias `opus`. Do not build model routing here.
 Never downshift and never pause for budget; only a hard 429
 throttles → pause-resume.
